@@ -15,11 +15,11 @@ router = APIRouter(prefix="/api/export", tags=["export"])
 
 
 def _safe(val):
-    """公式注入防護：= + - @ 開頭加撇號。"""
-    s = str(val) if val is not None else ""
+    """公式注入防護：= + - @ 開頭加撇號（先 strip 前導空白）。"""
+    s = str(val).lstrip() if val is not None else ""
     if s and s[0] in ("=", "+", "-", "@"):
-        return "'" + s
-    return s
+        return "'" + str(val) if val is not None else ""
+    return str(val) if val is not None else ""
 
 
 @router.get("/quotes/{qid}/excel")

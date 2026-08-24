@@ -69,6 +69,8 @@ def test_dashboard(client, token):
     assert "quotes" in d
     assert "amounts" in d
     assert "customers" in d
+    assert "products" in d
+    assert "orders" in d
 
 
 def test_dashboard_with_data(client, token):
@@ -113,3 +115,27 @@ def test_export_single_quote_excel(client, token):
 def test_export_single_quote_404(client, token):
     r = client.get("/api/export/quotes/99999/excel", headers=auth_h(token))
     assert r.status_code == 404
+
+
+# --- _safe 公式防護 ---
+
+def test_safe_normal():
+    from app.routes.export import _safe
+    assert _safe("hello") == "hello"
+    assert _safe(123) == "123"
+    assert _safe(None) == ""
+
+
+def test_safe_formula_injection():
+    from app.routes.export import _safe
+    assert _safe("=SUM(A1:A10)") == "'=SUM(A1:A10)"
+    assert _safe("+cmd") == "'+cmd"
+    assert _safe("-1+1") == "'-1+1"
+    assert _safe("@SUM(1)") == "'@SUM(1)"
+
+
+def test_safe_leading_whitespace_bypass():
+    """前導空白不能繞過。"""
+    from app.routes.export import _safe
+    assert _safe(" =CMD") == "' =CMD"
+    assert _safe("\t=CMD") == "'\t=CMD"

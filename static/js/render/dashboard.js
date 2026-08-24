@@ -13,6 +13,7 @@ function loadDashboard() {
     html += dashCard('👥 客戶數', d.customers, '#16a085');
     html += dashCard('📦 產品/服務', d.products, '#2c3e50');
     html += dashCard('📋 訂單數', d.orders.total, '#d35400');
+    html += dashCard('💰 訂單金額', formatMoney(d.orders.amount), '#d35400');
     html += '</div>';
     // 狀態分佈
     html += '<div class="q-section"><div class="q-section-head">報價單狀態分佈</div><div class="q-section-body">';
