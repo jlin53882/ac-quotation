@@ -82,8 +82,10 @@ def update_product(pid: int, req: ProductUpdate, user: dict = Depends(authentica
             raise HTTPException(status_code=400, detail="無更新欄位")
         sets = ", ".join(f"{k}=?" for k in fields)
         vals = list(fields.values()) + [pid]
-        conn.execute(f"UPDATE products_services SET {sets} WHERE id=?", vals)
+        cur = conn.execute(f"UPDATE products_services SET {sets} WHERE id=?", vals)
         conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="產品不存在")
         return {"ok": True}
     finally:
         conn.close()
@@ -93,8 +95,10 @@ def update_product(pid: int, req: ProductUpdate, user: dict = Depends(authentica
 def delete_product(pid: int, user: dict = Depends(authenticate)):
     conn = get_db()
     try:
-        conn.execute("DELETE FROM products_services WHERE id=?", (pid,))
+        cur = conn.execute("DELETE FROM products_services WHERE id=?", (pid,))
         conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="產品不存在")
         return {"ok": True}
     finally:
         conn.close()

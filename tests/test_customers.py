@@ -93,3 +93,13 @@ def test_delete_customer_with_quote_409(client, token):
 def test_unauthenticated(client):
     r = client.get("/api/customers")
     assert r.status_code == 401
+
+
+def test_update_customer_404(client, token):
+    r = client.patch("/api/customers/99999", json={"name": "不存在"}, headers=auth(token))
+    assert r.status_code == 404
+
+
+def test_delete_customer_404(client, token):
+    r = client.delete("/api/customers/99999", headers=auth(token))
+    assert r.status_code == 404

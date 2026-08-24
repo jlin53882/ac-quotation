@@ -65,8 +65,10 @@ def update_customer(cid: int, req: CustomerUpdate, user: dict = Depends(authenti
             raise HTTPException(status_code=400, detail="無更新欄位")
         sets = ", ".join(f"{k}=?" for k in fields)
         vals = list(fields.values()) + [cid]
-        conn.execute(f"UPDATE customers SET {sets} WHERE id=? AND is_deleted=0", vals)
+        cur = conn.execute(f"UPDATE customers SET {sets} WHERE id=? AND is_deleted=0", vals)
         conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="客戶不存在")
         return {"ok": True}
     finally:
         conn.close()
@@ -84,8 +86,10 @@ def delete_customer(cid: int, user: dict = Depends(authenticate)):
                 status_code=409,
                 detail=f"此客戶有 {q['cnt']} 張報價單、{o['cnt']} 張訂單，無法刪除",
             )
-        conn.execute("UPDATE customers SET is_deleted=1 WHERE id=?", (cid,))
+        cur = conn.execute("UPDATE customers SET is_deleted=1 WHERE id=?", (cid,))
         conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="客戶不存在")
         return {"ok": True}
     finally:
         conn.close()

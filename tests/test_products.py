@@ -84,3 +84,13 @@ def test_import_products(client, token):
     assert r.status_code == 200
     assert r.json()["imported"] == 0  # 全部已存在
     assert r.json()["skipped"] >= 12
+
+
+def test_update_product_404(client, token):
+    r = client.patch("/api/products_services/99999", json={"name": "不存在"}, headers=auth(token))
+    assert r.status_code == 404
+
+
+def test_delete_product_404(client, token):
+    r = client.delete("/api/products_services/99999", headers=auth(token))
+    assert r.status_code == 404
