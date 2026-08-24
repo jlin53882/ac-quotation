@@ -18,6 +18,7 @@ from app.config import STATIC_DIR
 from app.middleware import cache_control_middleware, csrf_origin_middleware, security_headers_middleware
 from app.database import get_db, init_db
 from app.routes.auth import router as auth_router, authenticate
+from app.routes import customers, products_services, settings
 from app.services.auth import cleanup_expired
 
 
@@ -48,6 +49,10 @@ def health():
 # --- 掛載路由 ---
 # auth：login 公開，me/logout/password 需登入（內部自行 authenticate）
 app.include_router(auth_router)
+
+# 其餘全部 require_login
+for _r in (customers.router, products_services.router, settings.router):
+    app.include_router(_r, dependencies=[Depends(authenticate)])
 
 
 # --- 靜態資源版本化（mtime 自動版本號）---
