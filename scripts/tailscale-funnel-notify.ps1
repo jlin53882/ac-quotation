@@ -46,3 +46,18 @@ try {
 }
 
 Write-Host "`n完成。關閉此視窗不影響服務。"
+
+# 4. Discord 通知（若有 webhook URL）
+$webhookUrl = "$PSScriptRoot\..\webhook.local.ps1"
+if (Test-Path $webhookUrl) {
+    . $webhookUrl  # 載入 webhook URL
+    if ($env:DISCORD_WEBHOOK_URL) {
+        $body = @{ content = "🌐 **$ProjectName** 外網已上線`nhttps://$FunnelHost" } | ConvertTo-Json
+        try {
+            Invoke-RestMethod -Uri $env:DISCORD_WEBHOOK_URL -Method Post -Body $body -ContentType "application/json"
+            Write-Host "📱 Discord 已通知" -ForegroundColor Green
+        } catch {
+            Write-Host "⚠️ Discord 通知失敗（非致命）" -ForegroundColor Yellow
+        }
+    }
+}

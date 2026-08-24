@@ -32,7 +32,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="空調報價系統", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="空調報價系統", version="1.7.0", lifespan=lifespan)
 
 # --- middleware ---
 app.middleware("http")(cache_control_middleware)
