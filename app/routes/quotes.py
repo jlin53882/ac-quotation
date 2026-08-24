@@ -61,11 +61,6 @@ def _get_tax_rate(conn) -> float:
     return 0.05
 
 
-def _generate_quote_no(conn, quote_date: str) -> str:
-    """產生 QT-YYYYMMDD-{id}（id 用 AUTOINCREMENT pk）。"""
-    # 先估計 id（INSERT 後取 lastrowid）
-    return f"QT-{quote_date.replace('-', '')}-0000"  # placeholder，INSERT 後更新
-
 
 def _rebuild_items(conn, quote_id: int, items: List[QuoteItemIn], tax_rate: float):
     """整批覆寫明細 + 重算試算（transaction 內）。"""
@@ -179,11 +174,30 @@ def update_quote(qid: int, req: QuoteUpdate, user: dict = Depends(authenticate))
             sets = ", ".join(f"{k}=?" for k in fields)
             conn.execute(f"UPDATE quotes SET {sets} WHERE id=?", list(fields.values()) + [qid])
 
-        # 有傳 items → 整批覆寫 + 重算
+        # 有傳 items → 整批覆寫 + 重算（折扣用既有值或新值）
         if req.items is not None:
             tax_rate = _get_tax_rate(conn)
+            cur_q = conn.execute("SELECT discount_amount, discount_pct FROM quotes WHERE id=?", (qid,)).fetchone()
+            da = req.discount_amount if req.discount_amount is not None else (cur_q["discount_amount"] if cur_q else 0)
+            dp = req.discount_pct if req.discount_pct is not None else (cur_q["discount_pct"] if cur_q else 0)
             item_dicts = _rebuild_items(conn, qid, req.items, tax_rate)
-            totals = calc_quote_totals(item_dicts, req.discount_amount or 0, req.discount_pct or 0, tax_rate)
+            totals = calc_quote_totals(item_dicts, da, dp, tax_rate)
+            conn.execute(
+                """UPDATE quotes SET subtotal=?, discount_amount=?, discount_pct=?, pre_tax=?, tax=?, total=?
+                   WHERE id=?""",
+                (totals["subtotal"], totals["discount_amount"], totals["discount_pct"],
+                 totals["pre_tax"], totals["tax"], totals["total"], qid),
+            )
+
+        # 改折扣但沒帶 items → 也要重算
+        elif req.discount_amount is not None or req.discount_pct is not None:
+            tax_rate = _get_tax_rate(conn)
+            cur_q = conn.execute("SELECT discount_amount, discount_pct FROM quotes WHERE id=?", (qid,)).fetchone()
+            da = req.discount_amount if req.discount_amount is not None else (cur_q["discount_amount"] if cur_q else 0)
+            dp = req.discount_pct if req.discount_pct is not None else (cur_q["discount_pct"] if cur_q else 0)
+            existing_items = conn.execute("SELECT qty, unit_price, discount_pct FROM quote_items WHERE quote_id=?", (qid,)).fetchall()
+            item_dicts = [{"qty": i["qty"], "unit_price": i["unit_price"], "discount_pct": i["discount_pct"]} for i in existing_items]
+            totals = calc_quote_totals(item_dicts, da, dp, tax_rate)
             conn.execute(
                 """UPDATE quotes SET subtotal=?, discount_amount=?, discount_pct=?, pre_tax=?, tax=?, total=?
                    WHERE id=?""",
