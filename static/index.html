@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>空調報價系統</title>
 <link rel="stylesheet" href="/static/css/style.core.css">
+<link rel="stylesheet" href="/static/css/style.quote.css">
 </head>
 <body>
 <div id="app">
@@ -15,9 +16,10 @@
       <button onclick="doLogout()">🚪 登出</button>
     </div>
   </header>
-  <main id="mainContent">
-    <p style="padding:40px;text-align:center;color:#666;">載入中...</p>
-  </main>
+  <div class="layout">
+    <nav class="sidebar" id="sidebar"></nav>
+    <main id="mainContent" class="content"></main>
+  </div>
 </div>
 <script src="/static/js/utils.js"></script>
 <script src="/static/js/api.js"></script>
