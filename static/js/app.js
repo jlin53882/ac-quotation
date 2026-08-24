@@ -14,6 +14,8 @@ var SIDEBAR_ITEMS = [
   {id: 'customers', label: '👥 客戶管理'},
   {id: 'products', label: '📦 產品/服務'},
   {id: 'orders', label: '📋 訂單管理'},
+  {id: 'dashboard', label: '📊 儀表板'},
+  {id: 'report', label: '📈 報表分析'},
 ];
 
 function buildSidebar() {
@@ -36,6 +38,8 @@ function buildSidebar() {
       buildSidebar();
       if (['all','draft','sent','accepted','rejected','expired'].indexOf(currentTab) >= 0) loadQuotes();
       else if (currentTab === 'orders') loadOrders();
+      else if (currentTab === 'dashboard') loadDashboard();
+      else if (currentTab === 'report') loadReport();
       else renderPlaceholder(currentTab);
     };
   });

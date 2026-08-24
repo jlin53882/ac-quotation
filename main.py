@@ -18,7 +18,7 @@ from app.config import STATIC_DIR
 from app.middleware import cache_control_middleware, csrf_origin_middleware, security_headers_middleware
 from app.database import get_db, init_db
 from app.routes.auth import router as auth_router, authenticate
-from app.routes import customers, products_services, settings, quotes, orders
+from app.routes import customers, products_services, settings, quotes, orders, stats, report, export
 from app.services.auth import cleanup_expired
 
 
@@ -51,7 +51,7 @@ def health():
 app.include_router(auth_router)
 
 # 其餘全部 require_login
-for _r in (customers.router, products_services.router, settings.router, quotes.router, orders.router):
+for _r in (customers.router, products_services.router, settings.router, quotes.router, orders.router, stats.router, report.router, export.router):
     app.include_router(_r, dependencies=[Depends(authenticate)])
 
 
