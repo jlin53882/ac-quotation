@@ -13,6 +13,7 @@ var SIDEBAR_ITEMS = [
   ]},
   {id: 'customers', label: '👥 客戶管理'},
   {id: 'products', label: '📦 產品/服務'},
+  {id: 'orders', label: '📋 訂單管理'},
 ];
 
 function buildSidebar() {
@@ -34,6 +35,7 @@ function buildSidebar() {
       currentTab = el.dataset.tab;
       buildSidebar();
       if (['all','draft','sent','accepted','rejected','expired'].indexOf(currentTab) >= 0) loadQuotes();
+      else if (currentTab === 'orders') loadOrders();
       else renderPlaceholder(currentTab);
     };
   });
@@ -140,3 +142,50 @@ function showNewQuote() {
 // init
 buildSidebar();
 loadQuotes();
+
+// --- 訂單頁 ---
+function loadOrders() {
+  api('GET', '/api/orders').then(function(data) { renderOrdersList(data); });
+}
+
+function renderOrdersList(orders) {
+  var html = '<div class="top-bar"><h2>📋 訂單管理</h2></div>';
+  if (orders.length === 0) {
+    html += '<p style="color:#888;padding:20px;">尚無訂單</p>';
+  } else {
+    html += '<div class="quote-table-wrap"><table class="quote-table"><thead><tr><th>訂單號</th><th>客戶</th><th>來源報價</th><th>金額</th><th>狀態</th><th>日期</th><th>操作</th></tr></thead><tbody>';
+    orders.forEach(function(o) {
+      html += '<tr>';
+      html += '<td><strong>' + esc(o.order_no) + '</strong></td>';
+      html += '<td>' + esc(o.customer_name || '-') + '</td>';
+      html += '<td>' + esc(o.quote_no || '-') + '</td>';
+      html += '<td>' + formatMoney(o.total) + '</td>';
+      html += '<td><span class="st-badge st-' + o.status + '">' + orderStatusLabel(o.status) + '</span></td>';
+      html += '<td>' + esc(o.order_date) + '</td>';
+      html += '<td>' + orderActionBtns(o) + '</td>';
+      html += '</tr>';
+    });
+    html += '</tbody></table></div>';
+  }
+  document.getElementById('mainContent').innerHTML = html;
+}
+
+function orderStatusLabel(s) {
+  var m = {confirmed:'已確認',delivered:'已交貨',paid:'已付款',cancelled:'已取消'};
+  return m[s] || s;
+}
+
+function orderActionBtns(o) {
+  var btns = [];
+  if (o.status !== 'cancelled') {
+    if (o.status === 'confirmed') btns.push('<button class="act-btn" onclick="changeOrderStatus(' + o.id + ',\'delivered\')">🚚 已交貨</button>');
+    if (o.status !== 'paid') btns.push('<button class="act-btn" onclick="changeOrderStatus(' + o.id + ',\'paid\')">💰 已付款</button>');
+    btns.push('<button class="act-btn" style="color:#e74c3c" onclick="changeOrderStatus(' + o.id + ',\'cancelled\')">❌ 取消</button>');
+  }
+  return btns.join(' ');
+}
+
+function changeOrderStatus(id, status) {
+  if (!confirm('確定變更訂單狀態為「' + orderStatusLabel(status) + '」？')) return;
+  api('POST', '/api/orders/' + id + '/status', {status: status}).then(function() { loadOrders(); });
+}
