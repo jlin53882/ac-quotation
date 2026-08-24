@@ -2,7 +2,7 @@
 """
 訂單路由
 ========
-CRUD + 狀態流（confirmed/delivered/paid/cancelled）
+CRUD + 狀態流（含轉換規則）
 """
 from datetime import date
 from fastapi import APIRouter, Depends, HTTPException
@@ -16,11 +16,23 @@ router = APIRouter(prefix="/api/orders", tags=["orders"])
 
 VALID_ORDER_STATUSES = {"confirmed", "delivered", "paid", "cancelled"}
 
+# 訂單狀態機：{from: [to, ...]}
+_ORDER_TRANSITIONS = {
+    "confirmed": ["delivered", "cancelled"],
+    "delivered": ["paid", "cancelled"],
+    "paid": [],          # 已付款終態
+    "cancelled": [],     # 已取消終態
+}
+
 
 class OrderCreate(BaseModel):
     customer_id: int
     order_date: str
     remark: str = ""
+
+
+class OrderUpdate(BaseModel):
+    remark: Optional[str] = None
 
 
 class OrderStatusUpdate(BaseModel):
@@ -39,6 +51,8 @@ def list_orders(status: str = "", user: dict = Depends(authenticate)):
         if status and status in VALID_ORDER_STATUSES:
             sql += " WHERE o.status=?"
             params.append(status)
+        elif status and status not in ("", "all"):
+            raise HTTPException(status_code=400, detail=f"無效篩選：{status}")
         sql += " ORDER BY o.id DESC"
         rows = conn.execute(sql, params).fetchall()
         return [dict(r) for r in rows]
@@ -72,7 +86,10 @@ def get_order(oid: int, user: dict = Depends(authenticate)):
 def create_order(req: OrderCreate, user: dict = Depends(authenticate)):
     conn = get_db()
     try:
-        today = date.today().isoformat()
+        # FK 檢查
+        cust = conn.execute("SELECT id FROM customers WHERE id=? AND is_deleted=0", (req.customer_id,)).fetchone()
+        if not cust:
+            raise HTTPException(status_code=400, detail="客戶不存在")
         cur = conn.execute(
             """INSERT INTO orders (order_no, customer_id, order_date, status, remark, created_by)
                VALUES (?,?,?,?,?,?)""",
@@ -88,13 +105,14 @@ def create_order(req: OrderCreate, user: dict = Depends(authenticate)):
 
 
 @router.patch("/{oid}")
-def update_order(oid: int, req: BaseModel, user: dict = Depends(authenticate)):
+def update_order(oid: int, req: OrderUpdate, user: dict = Depends(authenticate)):
     conn = get_db()
     try:
         row = conn.execute("SELECT id FROM orders WHERE id=?", (oid,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="訂單不存在")
-        conn.execute("UPDATE orders SET remark=? WHERE id=?", (req.remark if hasattr(req, 'remark') else '', oid))
+        if req.remark is not None:
+            conn.execute("UPDATE orders SET remark=? WHERE id=?", (req.remark, oid))
         conn.commit()
         return {"ok": True}
     finally:
@@ -110,11 +128,18 @@ def update_order_status(oid: int, req: OrderStatusUpdate, user: dict = Depends(a
             raise HTTPException(status_code=404, detail="訂單不存在")
         if req.status not in VALID_ORDER_STATUSES:
             raise HTTPException(status_code=400, detail=f"無效狀態：{req.status}")
-        # 簡單流：cancelled 為終態
-        if row["status"] == "cancelled":
-            raise HTTPException(status_code=409, detail="已取消訂單無法變更狀態")
+        allowed = _ORDER_TRANSITIONS.get(row["status"], [])
+        if req.status not in allowed:
+            raise HTTPException(
+                status_code=409,
+                detail=f"無法從「{_order_status_label(row['status'])}」變更為「{_order_status_label(req.status)}」",
+            )
         conn.execute("UPDATE orders SET status=? WHERE id=?", (req.status, oid))
         conn.commit()
         return {"ok": True}
     finally:
         conn.close()
+
+
+def _order_status_label(s):
+    return {"confirmed": "已確認", "delivered": "已交貨", "paid": "已付款", "cancelled": "已取消"}.get(s, s)
