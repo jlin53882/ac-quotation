@@ -17,6 +17,7 @@ body{display:flex;flex-direction:column;height:100vh;}
 .status-tab:hover{border-color:#4facfe;}
 .status-tab.active{background:#1e3a5f;color:#fff;border-color:#1e3a5f;}
 /* quote table */
+.quote-table-wrap{overflow-x:auto;}
 .quote-table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.06);}
 .quote-table th{background:#f8f9fa;padding:10px 12px;text-align:left;font-size:13px;color:#555;border-bottom:1px solid #eee;}
 .quote-table td{padding:10px 12px;border-bottom:1px solid #f0f0f0;font-size:13.5px;}
@@ -39,4 +40,4 @@ body{display:flex;flex-direction:column;height:100vh;}
 .top-bar h2{font-size:20px;}
 .btn-new{padding:8px 16px;border-radius:8px;border:none;background:linear-gradient(135deg,#1e3a5f,#2d5a8e);color:#fff;font-size:14px;font-weight:600;cursor:pointer;}
 .btn-new:hover{opacity:.9;}
-@media(max-width:767px){.sidebar{width:56px;}.sidebar h3,.sidebar .nav-label{display:none;}.sidebar .nav-item{padding:10px;text-align:center;}}
+@media(max-width:767px){.sidebar{width:56px;}.sidebar h3{display:none;}.sidebar .nav-item{padding:10px;text-align:center;}}

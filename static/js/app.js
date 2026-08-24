@@ -65,7 +65,7 @@ function renderQuotesList() {
   if (ALL_QUOTES.length === 0) {
     html += '<p style="color:#888;padding:20px;">尚無報價單</p>';
   } else {
-    html += '<table class="quote-table"><thead><tr><th>報價單號</th><th>客戶</th><th>專案</th><th>金額</th><th>狀態</th><th>日期</th><th>操作</th></tr></thead><tbody>';
+    html += '<div class="quote-table-wrap"><table class="quote-table"><thead><tr><th>報價單號</th><th>客戶</th><th>專案</th><th>金額</th><th>狀態</th><th>日期</th><th>操作</th></tr></thead><tbody>';
     ALL_QUOTES.forEach(function(q) {
       html += '<tr>';
       html += '<td><strong>' + esc(q.quote_no) + '</strong></td>';
@@ -77,7 +77,7 @@ function renderQuotesList() {
       html += '<td>' + actionBtns(q) + '</td>';
       html += '</tr>';
     });
-    html += '</tbody></table>';
+    html += '</tbody></table></div>';
   }
   document.getElementById('mainContent').innerHTML = html;
 }
