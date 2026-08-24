@@ -1,0 +1,272 @@
+/* quote-form.js - 新增/編輯報價單完整表單（截圖 6 區塊）*/
+var FORM_CUSTOMERS = [];
+var FORM_PRODUCTS = [];
+var FORM_ITEMS = [];  // [{line_no,name,spec,qty,unit,unit_price,discount_pct,subtotal}]
+var FORM_TAX_RATE = 0.05;
+
+function showNewQuote() {
+  FORM_ITEMS = [{line_no:1,name:'',spec:'',qty:1,unit:'式',unit_price:0,discount_pct:0,subtotal:0}];
+  // 載入客戶+產品+設定
+  Promise.all([
+    api('GET','/api/customers'),
+    api('GET','/api/products_services'),
+    api('GET','/api/settings'),
+  ]).then(function(res) {
+    FORM_CUSTOMERS = res[0];
+    FORM_PRODUCTS = res[1];
+    FORM_TAX_RATE = res[2].tax_rate || 0.05;
+    renderQuoteForm();
+  });
+}
+
+function renderQuoteForm() {
+  var today = new Date().toISOString().slice(0,10);
+  var validDays = 30;
+  var exp = new Date(Date.now()+validDays*86400000).toISOString().slice(0,10);
+  var customerOpts = '<option value="">— 請選擇客戶 —</option>';
+  FORM_CUSTOMERS.forEach(function(c) {
+    customerOpts += '<option value="'+c.id+'">'+esc(c.name)+'</option>';
+  });
+  var productOpts = '<option value="">— 從產品庫選擇 —</option>';
+  FORM_PRODUCTS.forEach(function(p) {
+    productOpts += '<option value="'+p.id+'" data-name="'+esc(p.name)+'" data-spec="'+esc(p.spec)+'" data-unit="'+esc(p.unit)+'" data-price="'+p.unit_price+'">'+esc(p.name)+' ('+esc(p.unit)+' $'+p.unit_price+')</option>';
+  });
+
+  var html = '<div class="modal-overlay" id="quoteModal">';
+  html += '<div class="modal">';
+  html += '<div class="modal-header"><h2>📊 新增報價單</h2><button class="modal-close" onclick="closeQuoteModal()">✕ 關閉</button></div>';
+  html += '<div class="modal-body">';
+
+  // 區塊 1+2 並排
+  html += '<div class="q-two-col">';
+  html += '<div>';
+
+  // 區塊 1: 客戶資訊
+  html += '<div class="q-section"><div class="q-section-head"><span class="q-num">1</span> 客戶資訊</div><div class="q-section-body">';
+  html += '<div class="q-field"><label>客戶名稱 *</label><select id="q-customer" onchange="onCustomerChange()">'+customerOpts+'</select></div>';
+  html += '<div class="q-grid" style="margin-top:8px">';
+  html += '<div class="q-field"><label>聯絡人</label><input id="q-contact" readonly></div>';
+  html += '<div class="q-field"><label>聯絡電話</label><input id="q-phone" readonly></div>';
+  html += '<div class="q-field" style="grid-column:span 2"><label>電子郵件</label><input id="q-email" readonly></div>';
+  html += '</div></div></div>';
+
+  // 區塊 2: 報價單資訊
+  html += '<div class="q-section"><div class="q-section-head"><span class="q-num">2</span> 報價單資訊</div><div class="q-section-body">';
+  html += '<div class="q-grid three">';
+  html += '<div class="q-field"><label>報價單號</label><input value="(自動產生)" readonly style="background:#f0f2f5"></div>';
+  html += '<div class="q-field"><label>報價單日期 *</label><input type="date" id="q-date" value="'+today+'"></div>';
+  html += '<div class="q-field"><label>有效期限 *</label><input type="date" id="q-expiry" value="'+exp+'"></div>';
+  html += '</div>';
+  html += '<div class="q-field" style="margin-top:8px"><label>專案名稱</label><input id="q-project" placeholder="例：○○辦公室空調工程"></div>';
+  html += '</div></div>';
+
+  // 區塊 3: 項目明細
+  html += '<div class="q-section"><div class="q-section-head"><span class="q-num">3</span> 項目明細</div><div class="q-section-body">';
+  html += '<div style="margin-bottom:8px"><select id="q-product-picker" onchange="addProductToItems()" style="padding:6px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;width:100%">'+productOpts+'</select></div>';
+  html += '<div style="overflow-x:auto"><table class="items-table" id="q-items-table">';
+  html += '<thead><tr><th>項次</th><th>項目名稱</th><th>規格描述</th><th>數量</th><th>單位</th><th>單價</th><th>折扣%</th><th>小計</th><th></th></tr></thead>';
+  html += '<tbody id="q-items-body"></tbody>';
+  html += '</table></div>';
+  html += '<button class="btn-add-row" onclick="addEmptyItem()">＋ 新增項目</button>';
+  html += '</div></div>';
+
+  // 區塊 4: 備註
+  html += '<div class="q-section"><div class="q-section-head"><span class="q-num">4</span> 備註</div><div class="q-section-body">';
+  html += '<textarea id="q-remark" rows="3" placeholder="補充說明…"></textarea>';
+  html += '</div></div>';
+
+  html += '</div>'; // left col
+
+  // 右側
+  html += '<div>';
+
+  // 區塊 5: 報價總覽
+  html += '<div class="summary-panel"><div class="q-section-head" style="margin:-16px -16px 12px;border-radius:10px 10px 0 0"><span class="q-num">5</span> 報價總覽</div>';
+  html += '<div class="summary-row"><label>小計</label><span id="sum-subtotal">$0</span></div>';
+  html += '<div class="summary-row"><label>折扣</label><span id="sum-discount">-$0</span></div>';
+  html += '<div class="summary-row"><label>未稅</label><span id="sum-preTax">$0</span></div>';
+  html += '<div class="summary-row"><label>稅金 5%</label><span id="sum-tax">$0</span></div>';
+  html += '<div class="summary-row total"><label>總計</label><span id="sum-total">$0</span></div>';
+  // donut placeholder
+  html += '<div id="sum-donut" style="text-align:center;margin-top:12px"></div>';
+  html += '</div>';
+
+  // 區塊 6: 快速操作
+  html += '<div class="summary-panel" style="margin-top:12px"><div class="q-section-head" style="margin:-16px -16px 12px;border-radius:10px 10px 0 0"><span class="q-num">6</span> 快速操作</div>';
+  html += '<div class="qk-btns">';
+  html += '<div class="qk-btn">📄 複製報價單</div>';
+  html += '<div class="qk-btn">📋 轉換為訂單</div>';
+  html += '<div class="qk-btn">📥 下載 PDF</div>';
+  html += '<div class="qk-btn">🔗 分享連結</div>';
+  html += '</div></div>';
+
+  html += '</div>'; // right col
+  html += '</div>'; // two-col
+
+  // footer legend
+  html += '<div class="q-legend">';
+  html += '<span><span class="q-num">1</span> 客戶資訊</span>';
+  html += '<span><span class="q-num">2</span> 報價單資訊</span>';
+  html += '<span><span class="q-num">3</span> 項目明細</span>';
+  html += '<span><span class="q-num">4</span> 備註</span>';
+  html += '<span><span class="q-num">5</span> 報價總覽</span>';
+  html += '<span><span class="q-num">6</span> 快速操作</span>';
+  html += '</div>';
+
+  html += '</div>'; // modal-body
+
+  // footer buttons
+  html += '<div class="modal-footer">';
+  html += '<button class="modal-close" onclick="closeQuoteModal()">取消</button>';
+  html += '<button class="act-btn" onclick="saveDraft()">💾 儲存草稿</button>';
+  html += '<button class="act-btn primary" onclick="sendNow()">📤 發送報價單</button>';
+  html += '</div>';
+
+  html += '</div></div>';
+
+  // append to body
+  var div = document.createElement('div');
+  div.innerHTML = html;
+  document.body.appendChild(div.firstChild);
+
+  renderItems();
+  recalcSummary();
+}
+
+function onCustomerChange() {
+  var cid = document.getElementById('q-customer').value;
+  var c = FORM_CUSTOMERS.find(function(x){return x.id==cid;});
+  document.getElementById('q-contact').value = c ? c.contact : '';
+  document.getElementById('q-phone').value = c ? c.phone : '';
+  document.getElementById('q-email').value = c ? c.email : '';
+}
+
+function addProductToItems() {
+  var sel = document.getElementById('q-product-picker');
+  var opt = sel.options[sel.selectedIndex];
+  if (!opt || !opt.value) return;
+  var p = FORM_PRODUCTS.find(function(x){return x.id==opt.value;});
+  if (!p) return;
+  FORM_ITEMS.push({line_no:FORM_ITEMS.length+1,name:p.name,spec:p.spec,qty:1,unit:p.unit,unit_price:p.unit_price,discount_pct:0,subtotal:0});
+  sel.selectedIndex = 0;
+  renderItems();
+  recalcSummary();
+}
+
+function addEmptyItem() {
+  FORM_ITEMS.push({line_no:FORM_ITEMS.length+1,name:'',spec:'',qty:1,unit:'式',unit_price:0,discount_pct:0,subtotal:0});
+  renderItems();
+}
+
+function removeItem(idx) {
+  FORM_ITEMS.splice(idx, 1);
+  FORM_ITEMS.forEach(function(item,i){item.line_no=i+1;});
+  renderItems();
+  recalcSummary();
+}
+
+function onItemChange(idx, field, val) {
+  var item = FORM_ITEMS[idx];
+  if (field==='qty'||field==='unit_price'||field==='discount_pct') {
+    item[field] = parseFloat(val)||0;
+  } else {
+    item[field] = val;
+  }
+  // recalc line subtotal
+  item.subtotal = Math.round(item.qty * item.unit_price * (1 - item.discount_pct/100) * 100) / 100;
+  document.getElementById('line-sub-'+idx).textContent = '$' + item.subtotal.toLocaleString();
+  recalcSummary();
+}
+
+function renderItems() {
+  var tbody = document.getElementById('q-items-body');
+  var html = '';
+  FORM_ITEMS.forEach(function(item, i) {
+    html += '<tr>';
+    html += '<td style="text-align:center">'+(i+1)+'</td>';
+    html += '<td><input class="name-col" value="'+esc(item.name)+'" onchange="onItemChange('+i+',\'name\',this.value)"></td>';
+    html += '<td><input class="spec-col" value="'+esc(item.spec)+'" onchange="onItemChange('+i+',\'spec\',this.value)"></td>';
+    html += '<td><input type="number" value="'+item.qty+'" min="0" step="1" onchange="onItemChange('+i+',\'qty\',this.value)"></td>';
+    html += '<td><input value="'+esc(item.unit)+'" style="width:50px" onchange="onItemChange('+i+',\'unit\',this.value)"></td>';
+    html += '<td><input type="number" value="'+item.unit_price+'" min="0" step="1" onchange="onItemChange('+i+',\'unit_price\',this.value)"></td>';
+    html += '<td><input type="number" value="'+item.discount_pct+'" min="0" max="100" step="1" onchange="onItemChange('+i+',\'discount_pct\',this.value)"></td>';
+    html += '<td class="subtotal-cell" id="line-sub-'+i+'">$'+item.subtotal.toLocaleString()+'</td>';
+    html += '<td><button class="btn-del-row" onclick="removeItem('+i+')">✕</button></td>';
+    html += '</tr>';
+  });
+  tbody.innerHTML = html;
+}
+
+function recalcSummary() {
+  var subtotal = 0;
+  FORM_ITEMS.forEach(function(item) { subtotal += item.subtotal; });
+  subtotal = Math.round(subtotal*100)/100;
+  var afterTax = subtotal; // no whole-quote discount in this version
+  var tax = Math.round(afterTax * FORM_TAX_RATE * 100)/100;
+  var total = Math.round((afterTax + tax)*100)/100;
+  document.getElementById('sum-subtotal').textContent = '$' + subtotal.toLocaleString();
+  document.getElementById('sum-discount').textContent = '-$0';
+  document.getElementById('sum-preTax').textContent = '$' + afterTax.toLocaleString();
+  document.getElementById('sum-tax').textContent = '$' + tax.toLocaleString();
+  document.getElementById('sum-total').textContent = '$' + total.toLocaleString();
+  // simple donut
+  renderDonut(subtotal, tax);
+}
+
+function renderDonut(sub, tax) {
+  var total = sub+tax;
+  if (total<=0) { document.getElementById('sum-donut').innerHTML=''; return; }
+  var pct = Math.round(sub/total*100);
+  var size=80, r=34, c=2*Math.PI*r;
+  var svg = '<svg width="'+size+'" height="'+size+'" viewBox="0 0 '+size+' '+size+'">';
+  svg += '<circle cx="'+(size/2)+'" cy="'+(size/2)+'" r="'+r+'" fill="none" stroke="#e8ecf0" stroke-width="8"/>';
+  svg += '<circle cx="'+(size/2)+'" cy="'+(size/2)+'" r="'+r+'" fill="none" stroke="#1e3a5f" stroke-width="8" stroke-dasharray="'+(c*pct/100)+' '+c+'" stroke-dashoffset="'+(c/4)+'" transform="rotate(-90 '+(size/2)+' '+(size/2)+')"/>';
+  svg += '<text x="'+(size/2)+'" y="'+(size/2+5)+'" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a5f">'+pct+'%</text>';
+  svg += '</svg>';
+  document.getElementById('sum-donut').innerHTML = '<div style="font-size:12px;color:#888;margin-bottom:4px">未稅佔比</div>'+svg;
+}
+
+function closeQuoteModal() {
+  var m = document.getElementById('quoteModal');
+  if (m) m.remove();
+}
+
+function _gatherForm() {
+  var cid = document.getElementById('q-customer').value;
+  if (!cid) { alert('請選擇客戶'); return null; }
+  var date = document.getElementById('q-date').value;
+  var expiry = document.getElementById('q-expiry').value;
+  if (!date || !expiry) { alert('請填寫日期'); return null; }
+  var validItems = FORM_ITEMS.filter(function(i){return i.name.trim()!=='';});
+  if (validItems.length===0) { alert('至少需要一個項目'); return null; }
+  return {
+    customer_id: parseInt(cid),
+    quote_date: date,
+    expiry_date: expiry,
+    project_name: document.getElementById('q-project').value,
+    remark: document.getElementById('q-remark').value,
+    items: validItems.map(function(item,i){return {line_no:i+1,name:item.name,spec:item.spec,qty:item.qty,unit:item.unit,unit_price:item.unit_price,discount_pct:item.discount_pct};}),
+  };
+}
+
+function saveDraft() {
+  var data = _gatherForm();
+  if (!data) return;
+  api('POST','/api/quotes', data).then(function(d) {
+    closeQuoteModal();
+    alert('草稿已儲存：'+d.quote_no);
+    loadQuotes();
+  }).catch(function(e){ alert('儲存失敗：'+e.message); });
+}
+
+function sendNow() {
+  var data = _gatherForm();
+  if (!data) return;
+  api('POST','/api/quotes', data).then(function(d) {
+    return api('POST','/api/quotes/'+d.id+'/send');
+  }).then(function() {
+    closeQuoteModal();
+    alert('報價單已發送！');
+    loadQuotes();
+  }).catch(function(e){ alert('發送失敗：'+e.message); });
+}

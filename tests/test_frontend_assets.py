@@ -13,8 +13,9 @@ ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
 
 JS_FILES = [
-    "js/utils.js", "js/api.js", "js/auth.js", "js/app.js",
+    "js/utils.js", "js/api.js", "js/auth.js", "js/app.js", "js/modals/quote-form.js",
 ]
+CSS_FILES = ["css/style.core.css", "css/style.quote.css", "css/modal.css"]
 
 
 def test_index_has_viewport():
@@ -24,8 +25,8 @@ def test_index_has_viewport():
 
 def test_index_has_css():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert "style.core.css" in html
-    assert "style.quote.css" in html
+    for css in CSS_FILES:
+        assert css in html, f"Missing CSS: {css}"
 
 
 def test_index_has_all_js():
@@ -73,3 +74,23 @@ def test_action_btns_include_send():
     assert "rejectQuote" in js
     assert "convertQuote" in js
     assert "copyQuote" in js
+
+
+def test_quote_form_modal():
+    """quote-form.js 包含表單關鍵函式。"""
+    js = (STATIC / "js" / "modals" / "quote-form.js").read_text(encoding="utf-8")
+    assert "showNewQuote" in js
+    assert "renderQuoteForm" in js
+    assert "saveDraft" in js
+    assert "sendNow" in js
+    assert "recalcSummary" in js
+    assert "renderItems" in js
+
+
+def test_modal_css_has_key_rules():
+    """modal.css 包含關鍵樣式。"""
+    css = (STATIC / "css" / "modal.css").read_text(encoding="utf-8")
+    assert "modal-overlay" in css
+    assert "q-section" in css
+    assert "items-table" in css
+    assert "summary-panel" in css
