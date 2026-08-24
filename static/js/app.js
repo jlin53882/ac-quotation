@@ -16,6 +16,7 @@ var SIDEBAR_ITEMS = [
   {id: 'orders', label: '📋 訂單管理'},
   {id: 'dashboard', label: '📊 儀表板'},
   {id: 'report', label: '📈 報表分析'},
+  {id: 'settings', label: '⚙️ 系統設定'},
 ];
 
 function buildSidebar() {
@@ -40,6 +41,7 @@ function buildSidebar() {
       else if (currentTab === 'orders') loadOrders();
       else if (currentTab === 'dashboard') loadDashboard();
       else if (currentTab === 'report') loadReport();
+      else if (currentTab === 'settings') loadSettings();
       else renderPlaceholder(currentTab);
     };
   });

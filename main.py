@@ -17,7 +17,7 @@ import app.config as app_config
 from app.config import STATIC_DIR
 from app.middleware import cache_control_middleware, csrf_origin_middleware, security_headers_middleware
 from app.database import get_db, init_db
-from app.routes.auth import router as auth_router, authenticate
+from app.routes.auth import router as auth_router, authenticate, require_write
 from app.routes import customers, products_services, settings, quotes, orders, stats, report, export
 from app.services.auth import cleanup_expired
 
@@ -50,7 +50,7 @@ def health():
 # auth：login 公開，me/logout/password 需登入（內部自行 authenticate）
 app.include_router(auth_router)
 
-# 其餘全部 require_login
+# 所有 API 路由：需登入
 for _r in (customers.router, products_services.router, settings.router, quotes.router, orders.router, stats.router, report.router, export.router):
     app.include_router(_r, dependencies=[Depends(authenticate)])
 

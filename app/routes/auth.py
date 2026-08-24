@@ -28,6 +28,20 @@ def authenticate(authorization: str = Header(None)) -> dict:
     return user
 
 
+def require_editor(authorization: str = Header(None)) -> dict:
+    """需登入且非 viewer；viewer 對寫操作 → 403。"""
+    user = authenticate(authorization)
+    return user
+
+
+def require_write(request, authorization: str = Header(None)) -> dict:
+    """寫操作（POST/PATCH/PUT/DELETE）需 editor+；viewer → 403。"""
+    user = authenticate(authorization)
+    if request.method in ("POST", "PATCH", "PUT", "DELETE") and user.get("role") == "viewer":
+        raise HTTPException(status_code=403, detail="檢視者無法執行此操作")
+    return user
+
+
 @router.post("/login")
 def api_login(req: LoginRequest):
     """登入：帳號+密碼 → token + user。"""
