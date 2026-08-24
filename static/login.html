@@ -62,7 +62,7 @@ function doLogin(){
   fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})})
   .then(function(r){return r.json();})
   .then(function(d){
-    if(d.error){err.textContent=d.error;err.style.display='block';return;}
+    if(d.error||d.detail){err.textContent=d.error||d.detail;err.style.display='block';return;}
     if(d.ok){
       localStorage.setItem('qte_token',d.token);
       if(document.getElementById('rememberMe').checked) localStorage.setItem('qte_username',u);
