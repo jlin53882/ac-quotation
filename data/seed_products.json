@@ -1,0 +1,14 @@
+[
+  {"name":"一對一分離式空調安裝","spec":"壁掛型，2.8kW~7.1kW","unit":"式","unit_price":8000,"category":"安裝","is_service":true},
+  {"name":"窗型空調安裝","spec":"適用窗型機型","unit":"式","unit_price":3500,"category":"安裝","is_service":true},
+  {"name":"吊隱式空調安裝","spec":"天花暗藏式，含風管","unit":"式","unit_price":25000,"category":"安裝","is_service":true},
+  {"name":"空調年度保養","spec":"含清洗+冷媒檢測","unit":"次","unit_price":1500,"category":"保養","is_service":true},
+  {"name":"空調維修","spec":"基本檢測+維修","unit":"次","unit_price":2000,"category":"維修","is_service":true},
+  {"name":"冷媒補充 R410A","spec":"R410A 環保冷媒","unit":"磅","unit_price":800,"category":"維修","is_service":false},
+  {"name":"冷媒補充 R22","spec":"R22 冷媒","unit":"磅","unit_price":500,"category":"維修","is_service":false},
+  {"name":"室外機","spec":"各廠牌室外機","unit":"台","unit_price":15000,"category":"零件","is_service":false},
+  {"name":"室內機","spec":"壁掛型室內機","unit":"台","unit_price":12000,"category":"零件","is_service":false},
+  {"name":"銅管工程","spec":"含配管+保溫+支架","unit":"尺","unit_price":250,"category":"安裝","is_service":true},
+  {"name":"排水工程","spec":"排水管配管","unit":"式","unit_price":1500,"category":"安裝","is_service":true},
+  {"name":"遙控器","spec":"原廠萬用遙控","unit":"組","unit_price":600,"category":"零件","is_service":false}
+]

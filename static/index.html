@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>空調報價系統</title>
+<link rel="stylesheet" href="/static/css/style.core.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <h1>📊 空調報價系統</h1>
+    <div class="top-actions">
+      <span id="userDisplay"></span>
+      <button onclick="doLogout()">🚪 登出</button>
+    </div>
+  </header>
+  <main id="mainContent">
+    <p style="padding:40px;text-align:center;color:#666;">載入中...</p>
+  </main>
+</div>
+<script src="/static/js/utils.js"></script>
+<script src="/static/js/api.js"></script>
+<script src="/static/js/auth.js"></script>
+<script src="/static/js/app.js"></script>
+</body>
+</html>
