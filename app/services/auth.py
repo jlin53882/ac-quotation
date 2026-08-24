@@ -91,6 +91,7 @@ def change_password(user_id: int, old_pw: str, new_pw: str) -> dict:
             return {"ok": False, "error": "舊密碼錯誤"}
         new_hash = hashlib.sha256(new_pw.encode()).hexdigest()
         conn.execute("UPDATE users SET password_hash=? WHERE id=?", (new_hash, user_id))
+        conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))  # 改密碼後踢出所有登入
         conn.commit()
         return {"ok": True}
     finally:

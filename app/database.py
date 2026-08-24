@@ -2,7 +2,7 @@
 """
 資料庫層
 ========
-get_db(): 開啟 SQLite 連線（五項 PRAGMA 併發調校）
+get_db(): 開啟 SQLite 連線（四項 PRAGMA + timeout 併發調校）
 init_db(): 建立資料表 + schema migration + seed data
 """
 import json
@@ -15,14 +15,14 @@ from app.config import DB_PATH
 def get_db():
     """開啟 SQLite 連線（row_factory=Row + 啟用外鍵 + WAL 併發調校）。
 
-    五項 PRAGMA（hvac-inventory v11 實戰根治 database is locked）：
+    四項 PRAGMA + timeout（hvac-inventory v11 實戰根治 database is locked）：
+    - connect timeout=10: 連線逾時
     - foreign_keys=ON: FK 約束生效
     - journal_mode=WAL: 讀寫不互擋（持久設定，重複執行無害）
     - busy_timeout=10000: 鎖競爭等 10 秒不直接拋
     - synchronous=NORMAL: WAL 下 NORMAL 已安全，寫入更快
 
-    鐵則：所有寫入端點一律 try/finally conn.close()，例外時也要 close。
-    """
+    鐵則：所有寫入端點一律 try/finally conn.close()，例外時也要 close。"""
     conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")

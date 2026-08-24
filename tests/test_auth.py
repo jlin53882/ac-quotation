@@ -93,7 +93,7 @@ def test_logout(client):
 
 
 def test_change_password(client):
-    """改密碼成功。"""
+    """改密碼成功 + 舊 token 失效。"""
     token = client.post("/api/auth/login", json={"username": "admin", "password": "admin123"}).json()["token"]
     r = client.put("/api/auth/password", json={"old_password": "admin123", "new_password": "newpass123"}, headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200
@@ -103,6 +103,9 @@ def test_change_password(client):
     # 新密碼可用
     r = client.post("/api/auth/login", json={"username": "admin", "password": "newpass123"})
     assert r.status_code == 200
+    # 舊 token 也被踢（改密碼後所有 session 清除）
+    r = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 401
 
 
 def test_change_password_wrong_old(client):
