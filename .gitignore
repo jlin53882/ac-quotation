@@ -10,3 +10,4 @@ exports/
 .claude/
 .herms/
 webhook.local.ps1
+.hermes/
