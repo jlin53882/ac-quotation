@@ -3,10 +3,11 @@ var FORM_CUSTOMERS = [];
 var FORM_PRODUCTS = [];
 var FORM_ITEMS = [];  // [{line_no,name,spec,qty,unit,unit_price,discount_pct,subtotal}]
 var FORM_TAX_RATE = 0.05;
+var FORM_EDIT_ID = null;
 
 function showNewQuote() {
+  FORM_EDIT_ID = null;
   FORM_ITEMS = [{line_no:1,name:'',spec:'',qty:1,unit:'式',unit_price:0,discount_pct:0,subtotal:0}];
-  // 載入客戶+產品+設定
   Promise.all([
     api('GET','/api/customers'),
     api('GET','/api/products_services'),
@@ -15,17 +16,37 @@ function showNewQuote() {
     FORM_CUSTOMERS = res[0];
     FORM_PRODUCTS = res[1];
     FORM_TAX_RATE = res[2].tax_rate || 0.05;
-    renderQuoteForm();
+    renderQuoteForm(false);
   });
 }
 
-function renderQuoteForm() {
-  var today = new Date().toISOString().slice(0,10);
-  var validDays = 30;
-  var exp = new Date(Date.now()+validDays*86400000).toISOString().slice(0,10);
+function showEditQuote(qid) {
+  FORM_EDIT_ID = qid;
+  Promise.all([
+    api('GET','/api/customers'),
+    api('GET','/api/products_services'),
+    api('GET','/api/settings'),
+    api('GET','/api/quotes/'+qid),
+  ]).then(function(res) {
+    FORM_CUSTOMERS = res[0];
+    FORM_PRODUCTS = res[1];
+    FORM_TAX_RATE = res[2].tax_rate || 0.05;
+    var q = res[3];
+    // 預填表單欄位
+    FORM_ITEMS = q.items.map(function(item,i){
+      return {line_no:i+1,name:item.name,spec:item.spec,qty:item.qty,unit:item.unit,unit_price:item.unit_price,discount_pct:item.discount_pct,subtotal:item.subtotal};
+    });
+    renderQuoteForm(true, q);
+  });
+}
+
+function renderQuoteForm(isEdit, q) {
+  var today = q ? q.quote_date : new Date().toISOString().slice(0,10);
+  var exp = q ? q.expiry_date : new Date(Date.now()+30*86400000).toISOString().slice(0,10);
   var customerOpts = '<option value="">— 請選擇客戶 —</option>';
+  var selCid = q ? q.customer_id : '';
   FORM_CUSTOMERS.forEach(function(c) {
-    customerOpts += '<option value="'+c.id+'">'+esc(c.name)+'</option>';
+    customerOpts += '<option value="'+c.id+'"'+(c.id==selCid?' selected':'')+'>'+esc(c.name)+'</option>';
   });
   var productOpts = '<option value="">— 從產品庫選擇 —</option>';
   FORM_PRODUCTS.forEach(function(p) {
@@ -34,7 +55,7 @@ function renderQuoteForm() {
 
   var html = '<div class="modal-overlay" id="quoteModal">';
   html += '<div class="modal">';
-  html += '<div class="modal-header"><h2>📊 新增報價單</h2><button class="modal-close" onclick="closeQuoteModal()">✕ 關閉</button></div>';
+  html += '<div class="modal-header"><h2>' + (isEdit ? '✏️ 編輯報價單' : '📊 新增報價單') + (isEdit && q ? ' — '+esc(q.quote_no) : '') + '</h2><button class="modal-close" onclick="closeQuoteModal()">✕ 關閉</button></div>';
   html += '<div class="modal-body">';
 
   // 區塊 1+2 並排
@@ -57,7 +78,7 @@ function renderQuoteForm() {
   html += '<div class="q-field"><label>報價單日期 *</label><input type="date" id="q-date" value="'+today+'"></div>';
   html += '<div class="q-field"><label>有效期限 *</label><input type="date" id="q-expiry" value="'+exp+'"></div>';
   html += '</div>';
-  html += '<div class="q-field" style="margin-top:8px"><label>專案名稱</label><input id="q-project" placeholder="例：○○辦公室空調工程"></div>';
+  html += '<div class="q-field" style="margin-top:8px"><label>專案名稱</label><input id="q-project" placeholder="例：○○辦公室空調工程" value="'+esc((q&&q.project_name)||'')+'"></div>';
   html += '</div></div>';
 
   // 區塊 3: 項目明細
@@ -72,7 +93,7 @@ function renderQuoteForm() {
 
   // 區塊 4: 備註
   html += '<div class="q-section"><div class="q-section-head"><span class="q-num">4</span> 備註</div><div class="q-section-body">';
-  html += '<textarea id="q-remark" rows="3" placeholder="補充說明…"></textarea>';
+  html += '<textarea id="q-remark" rows="3" placeholder="補充說明…">'+esc((q&&q.remark)||'')+'</textarea>';
   html += '</div></div>';
 
   html += '</div>'; // left col
@@ -118,8 +139,12 @@ function renderQuoteForm() {
   // footer buttons
   html += '<div class="modal-footer">';
   html += '<button class="modal-close" onclick="closeQuoteModal()">取消</button>';
-  html += '<button class="act-btn" onclick="saveDraft()">💾 儲存草稿</button>';
-  html += '<button class="act-btn primary" onclick="sendNow()">📤 發送報價單</button>';
+  if (isEdit) {
+    html += '<button class="act-btn primary" onclick="updateDraft()">💾 儲存修改</button>';
+  } else {
+    html += '<button class="act-btn" onclick="saveDraft()">💾 儲存草稿</button>';
+    html += '<button class="act-btn primary" onclick="sendNow()">📤 發送報價單</button>';
+  }
   html += '</div>';
 
   html += '</div></div>';
@@ -269,4 +294,14 @@ function sendNow() {
     alert('報價單已發送！');
     loadQuotes();
   }).catch(function(e){ alert('發送失敗：'+e.message); });
+}
+
+function updateDraft() {
+  var data = _gatherForm();
+  if (!data) return;
+  api('PATCH','/api/quotes/'+FORM_EDIT_ID, data).then(function() {
+    closeQuoteModal();
+    alert('報價單已更新！');
+    loadQuotes();
+  }).catch(function(e){ alert('更新失敗：'+e.message); });
 }
