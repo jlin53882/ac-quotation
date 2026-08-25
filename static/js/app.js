@@ -249,9 +249,22 @@ function saveCustomer() {
 }
 
 function deleteCustomer(id) {
-  if (!confirm('確定刪除此客戶？')) return;
-  api('DELETE', '/api/customers/' + id).then(function() { loadCustomers(); })
-    .catch(function(e) { alert('刪除失敗：' + (e.detail || e.message)); });
+  Promise.all([
+    api('GET', '/api/customers'),
+    api('GET', '/api/quotes'),
+    api('GET', '/api/orders'),
+  ]).then(function(res) {
+    var cust = res[0].find(function(c) { return c.id === id; });
+    var qCnt = res[1].filter(function(q) { return q.customer_id === id; }).length;
+    var oCnt = res[2].filter(function(o) { return o.customer_id === id; }).length;
+    var msg = '確定刪除此客戶「' + (cust ? cust.name : '') + '」？';
+    if (qCnt > 0 || oCnt > 0) {
+      msg += '\n\n⚠️ 此客戶有 ' + qCnt + ' 張報價單、' + oCnt + ' 張訂單，\n確定連同關聯資料一起刪除？';
+    }
+    if (!confirm(msg)) return;
+    api('DELETE', '/api/customers/' + id).then(function() { loadCustomers(); })
+      .catch(function(e) { alert('刪除失敗：' + (e.detail || e.message)); });
+  });
 }
 
 function closeCustModal() {
