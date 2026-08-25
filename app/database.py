@@ -150,13 +150,28 @@ def _exec_init(conn):
         unit_price REAL NOT NULL DEFAULT 0,
         subtotal REAL NOT NULL DEFAULT 0
     );
+    -- 產品分類
+    CREATE TABLE IF NOT EXISTS product_categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT UNIQUE NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
     """)
+    conn.commit()
+
+    # --- migration: quotes.address ---
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(quotes)").fetchall()]
+    if "address" not in cols:
+        conn.execute("ALTER TABLE quotes ADD COLUMN address TEXT DEFAULT ''")
     conn.commit()
 
     # Seed settings（單一 seed 來源，init_db 寫入）
     _seed_settings(conn)
     # Seed products
     _seed_products(conn)
+    # Seed categories
+    _seed_categories(conn)
     # Seed admin user（若無）
     _seed_admin(conn)
 
@@ -207,6 +222,24 @@ def _seed_products(conn):
                 item.get("category", ""),
                 1 if item.get("is_service") else 0,
             ),
+        )
+    conn.commit()
+
+
+def _seed_categories(conn):
+    """預設分類清單（已有則跳過）。"""
+    row = conn.execute("SELECT COUNT(*) AS cnt FROM product_categories").fetchone()
+    if row["cnt"] > 0:
+        return
+    defaults = [
+        ("冷氣主機", 1), ("室內機", 2), ("冷媒配管", 3),
+        ("排水系統", 4), ("電氣材料", 5), ("安裝工程", 6),
+        ("維修保養", 7), ("其他", 99),
+    ]
+    for name, order in defaults:
+        conn.execute(
+            "INSERT INTO product_categories (name, sort_order) VALUES (?, ?)",
+            (name, order),
         )
     conn.commit()
 

@@ -98,7 +98,7 @@ def test_create_quote(client, token):
     cid = _create_customer(client, token)
     r = client.post("/api/quotes", json={
         "customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24",
-        "items": _make_items(),
+        "project_name": "測試專案", "items": _make_items(),
     }, headers=auth(token))
     assert r.status_code == 200
     assert r.json()["ok"] is True
@@ -107,7 +107,7 @@ def test_create_quote(client, token):
 
 def test_list_quotes(client, token):
     cid = _create_customer(client, token)
-    client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "items": _make_items()}, headers=auth(token))
+    client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "project_name": "測試專案", "items": _make_items()}, headers=auth(token))
     r = client.get("/api/quotes", headers=auth(token))
     assert r.status_code == 200
     assert len(r.json()) >= 1
@@ -115,7 +115,7 @@ def test_list_quotes(client, token):
 
 def test_get_quote(client, token):
     cid = _create_customer(client, token)
-    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "items": _make_items()}, headers=auth(token)).json()["id"]
+    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "project_name": "測試專案", "items": _make_items()}, headers=auth(token)).json()["id"]
     r = client.get(f"/api/quotes/{qid}", headers=auth(token))
     assert r.status_code == 200
     assert r.json()["quote_no"].startswith("QT-")
@@ -124,21 +124,21 @@ def test_get_quote(client, token):
 
 def test_update_quote_draft(client, token):
     cid = _create_customer(client, token)
-    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "items": _make_items()}, headers=auth(token)).json()["id"]
+    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "project_name": "測試專案", "items": _make_items()}, headers=auth(token)).json()["id"]
     r = client.patch(f"/api/quotes/{qid}", json={"project_name": "改名"}, headers=auth(token))
     assert r.status_code == 200
 
 
 def test_delete_quote_draft(client, token):
     cid = _create_customer(client, token)
-    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "items": _make_items()}, headers=auth(token)).json()["id"]
+    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "project_name": "測試專案", "items": _make_items()}, headers=auth(token)).json()["id"]
     r = client.delete(f"/api/quotes/{qid}", headers=auth(token))
     assert r.status_code == 200
 
 
 def test_delete_quote_non_draft_409(client, token):
     cid = _create_customer(client, token)
-    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "items": _make_items()}, headers=auth(token)).json()["id"]
+    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "project_name": "測試專案", "items": _make_items()}, headers=auth(token)).json()["id"]
     client.post(f"/api/quotes/{qid}/send", headers=auth(token))  # → sent
     r = client.delete(f"/api/quotes/{qid}", headers=auth(token))
     assert r.status_code == 409
@@ -149,7 +149,7 @@ def test_delete_quote_non_draft_409(client, token):
 def test_send_accept(client, token):
     """draft → sent → accepted"""
     cid = _create_customer(client, token)
-    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "items": _make_items()}, headers=auth(token)).json()["id"]
+    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "project_name": "測試專案", "items": _make_items()}, headers=auth(token)).json()["id"]
     r = client.post(f"/api/quotes/{qid}/send", headers=auth(token))
     assert r.status_code == 200
     r = client.post(f"/api/quotes/{qid}/accept", headers=auth(token))
@@ -159,7 +159,7 @@ def test_send_accept(client, token):
 def test_send_reject(client, token):
     """draft → sent → rejected"""
     cid = _create_customer(client, token)
-    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "items": _make_items()}, headers=auth(token)).json()["id"]
+    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "project_name": "測試專案", "items": _make_items()}, headers=auth(token)).json()["id"]
     client.post(f"/api/quotes/{qid}/send", headers=auth(token))
     r = client.post(f"/api/quotes/{qid}/reject", headers=auth(token))
     assert r.status_code == 200
@@ -168,7 +168,7 @@ def test_send_reject(client, token):
 def test_invalid_transition_draft_to_accept_409(client, token):
     """draft 直接 accept → 409"""
     cid = _create_customer(client, token)
-    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "items": _make_items()}, headers=auth(token)).json()["id"]
+    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "project_name": "測試專案", "items": _make_items()}, headers=auth(token)).json()["id"]
     r = client.post(f"/api/quotes/{qid}/accept", headers=auth(token))
     assert r.status_code == 409
 
@@ -176,7 +176,7 @@ def test_invalid_transition_draft_to_accept_409(client, token):
 def test_invalid_transition_accepted_to_reject_409(client, token):
     """accepted 後再 reject → 409（終態不可逆）"""
     cid = _create_customer(client, token)
-    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "items": _make_items()}, headers=auth(token)).json()["id"]
+    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "project_name": "測試專案", "items": _make_items()}, headers=auth(token)).json()["id"]
     client.post(f"/api/quotes/{qid}/send", headers=auth(token))
     client.post(f"/api/quotes/{qid}/accept", headers=auth(token))
     r = client.post(f"/api/quotes/{qid}/reject", headers=auth(token))
@@ -186,7 +186,7 @@ def test_invalid_transition_accepted_to_reject_409(client, token):
 def test_edit_after_send_409(client, token):
     """sent 後改明細 → 409"""
     cid = _create_customer(client, token)
-    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "items": _make_items()}, headers=auth(token)).json()["id"]
+    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "project_name": "測試專案", "items": _make_items()}, headers=auth(token)).json()["id"]
     client.post(f"/api/quotes/{qid}/send", headers=auth(token))
     r = client.patch(f"/api/quotes/{qid}", json={"items": _make_items(qty=5)}, headers=auth(token))
     assert r.status_code == 409
@@ -211,7 +211,7 @@ def test_copy_quote(client, token):
 
 def test_convert_to_order(client, token):
     cid = _create_customer(client, token)
-    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "items": _make_items(qty=3, unit_price=2000)}, headers=auth(token)).json()["id"]
+    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "project_name": "測試專案", "items": _make_items(qty=3, unit_price=2000)}, headers=auth(token)).json()["id"]
     client.post(f"/api/quotes/{qid}/send", headers=auth(token))
     client.post(f"/api/quotes/{qid}/accept", headers=auth(token))
     r = client.post(f"/api/quotes/{qid}/convert", headers=auth(token))
@@ -225,7 +225,7 @@ def test_convert_to_order(client, token):
 def test_convert_idempotent_409(client, token):
     """同一張報價轉兩次 → 409"""
     cid = _create_customer(client, token)
-    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "items": _make_items()}, headers=auth(token)).json()["id"]
+    qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "project_name": "測試專案", "items": _make_items()}, headers=auth(token)).json()["id"]
     client.post(f"/api/quotes/{qid}/send", headers=auth(token))
     client.post(f"/api/quotes/{qid}/accept", headers=auth(token))
     client.post(f"/api/quotes/{qid}/convert", headers=auth(token))
@@ -237,7 +237,7 @@ def test_create_quote_bad_customer_400(client, token):
     """FK 不存在 → 400"""
     r = client.post("/api/quotes", json={
         "customer_id": 99999, "quote_date": "2026-08-25", "expiry_date": "2026-09-25",
-        "items": [{"line_no": 1, "name": "x", "qty": 1, "unit": "式", "unit_price": 100}]
+        "project_name": "測試", "items": [{"line_no": 1, "name": "x", "qty": 1, "unit": "式", "unit_price": 100}]
     }, headers=auth(token))
     assert r.status_code == 400
     assert "客戶不存在" in r.json()["detail"]
@@ -248,7 +248,45 @@ def test_create_quote_empty_items_400(client, token):
     cid = _create_customer(client, token)
     r = client.post("/api/quotes", json={
         "customer_id": cid, "quote_date": "2026-08-25", "expiry_date": "2026-09-25",
-        "items": []
+        "project_name": "測試", "items": []
     }, headers=auth(token))
     assert r.status_code == 400
     assert "明細" in r.json()["detail"]
+
+
+# --- 新增：address + project_name 必填 ---
+
+def test_create_quote_with_address(client, token):
+    cid = _create_customer(client, token)
+    r = client.post("/api/quotes", json={
+        "customer_id": cid, "quote_date": "2026-08-25", "expiry_date": "2026-09-25",
+        "project_name": "測試專案", "address": "台北市中正區",
+        "items": _make_items(),
+    }, headers=auth(token))
+    assert r.status_code == 200
+    qid = r.json()["id"]
+    r = client.get(f"/api/quotes/{qid}", headers=auth(token))
+    assert r.json()["address"] == "台北市中正區"
+
+
+def test_create_quote_missing_project_422(client, token):
+    cid = _create_customer(client, token)
+    r = client.post("/api/quotes", json={
+        "customer_id": cid, "quote_date": "2026-08-25", "expiry_date": "2026-09-25",
+        "items": _make_items(),
+    }, headers=auth(token))
+    assert r.status_code == 422  # Pydantic validation error
+
+
+def test_copy_quote_preserves_address(client, token):
+    cid = _create_customer(client, token)
+    qid = client.post("/api/quotes", json={
+        "customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24",
+        "project_name": "原報價", "address": "高雄市前鎮區",
+        "items": _make_items(),
+    }, headers=auth(token)).json()["id"]
+    r = client.post(f"/api/quotes/{qid}/copy", headers=auth(token))
+    assert r.status_code == 200
+    new_id = r.json()["id"]
+    new_q = client.get(f"/api/quotes/{new_id}", headers=auth(token)).json()
+    assert new_q["address"] == "高雄市前鎮區"

@@ -50,6 +50,7 @@ def _seed_quote(client, token, status="draft"):
     cid = client.post("/api/customers", json={"name": "測試客戶"}, headers=auth_h(token)).json()["id"]
     qid = client.post("/api/quotes", json={
         "customer_id": cid, "quote_date": "2026-08-25", "expiry_date": "2026-09-25",
+        "project_name": "測試專案",
         "items": [{"line_no": 1, "name": "安裝", "qty": 1, "unit": "式", "unit_price": 10000, "discount_pct": 0}],
     }, headers=auth_h(token)).json()["id"]
     if status == "sent":

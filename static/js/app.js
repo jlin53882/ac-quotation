@@ -287,7 +287,24 @@ function renderProductsList(products) {
   document.getElementById('mainContent').innerHTML = html;
 }
 
+function _buildCategoryDatalist() {
+  // 移除舊的（避免重複 id）
+  var old = document.getElementById('p-category-list');
+  if (old) old.remove();
+  api('GET', '/api/product_categories').then(function(cats) {
+    var dl = document.createElement('datalist');
+    dl.id = 'p-category-list';
+    cats.forEach(function(c) {
+      var opt = document.createElement('option');
+      opt.value = c.name;
+      dl.appendChild(opt);
+    });
+    document.body.appendChild(dl);
+  });
+}
+
 function showNewProduct() {
+  _buildCategoryDatalist();
   var html = '<div class="modal-overlay" id="prodModal" onclick="if(event.target===this)closeProdModal()">';
   html += '<div class="modal"><div class="modal-header"><h3>新增產品/服務</h3><span class="modal-close" onclick="closeProdModal()">✕</span></div>';
   html += '<div class="modal-body">';
@@ -296,7 +313,7 @@ function showNewProduct() {
   html += '<div class="q-field"><label>規格</label><input id="p-spec"></div>';
   html += '<div class="q-field"><label>單位</label><input id="p-unit" value="式"></div>';
   html += '<div class="q-field"><label>單價</label><input id="p-price" type="number" value="0"></div>';
-  html += '<div class="q-field"><label>分類</label><input id="p-category"></div>';
+  html += '<div class="q-field"><label>分類</label><input id="p-category" list="p-category-list" placeholder="選擇或輸入分類"></div>';
   html += '</div></div>';
   html += '<div class="modal-footer"><button class="act-btn" onclick="closeProdModal()">取消</button> <button class="btn-new" onclick="saveProduct()">儲存</button></div>';
   html += '</div></div>';
@@ -304,6 +321,7 @@ function showNewProduct() {
 }
 
 function editProduct(id) {
+  _buildCategoryDatalist();
   api('GET', '/api/products_services').then(function(list) {
     var p = list.find(function(x){return x.id===id;});
     if (!p) return;
@@ -316,7 +334,7 @@ function editProduct(id) {
     html += '<div class="q-field"><label>規格</label><input id="p-spec" value="' + esc(p.spec || '') + '"></div>';
     html += '<div class="q-field"><label>單位</label><input id="p-unit" value="' + esc(p.unit || '式') + '"></div>';
     html += '<div class="q-field"><label>單價</label><input id="p-price" type="number" value="' + (p.unit_price||0) + '"></div>';
-    html += '<div class="q-field"><label>分類</label><input id="p-category" value="' + esc(p.category || '') + '"></div>';
+    html += '<div class="q-field"><label>分類</label><input id="p-category" list="p-category-list" value="' + esc(p.category || '') + '" placeholder="選擇或輸入分類"></div>';
     html += '</div></div>';
     html += '<div class="modal-footer"><button class="act-btn" onclick="closeProdModal()">取消</button> <button class="btn-new" onclick="saveProduct()">儲存</button></div>';
     html += '</div></div>';
@@ -326,22 +344,38 @@ function editProduct(id) {
 
 function saveProduct() {
   var idEl = document.getElementById('p-id');
+  var catName = document.getElementById('p-category').value.trim();
   var data = {
     name: document.getElementById('p-name').value.trim(),
     spec: document.getElementById('p-spec').value.trim(),
     unit: document.getElementById('p-unit').value.trim() || '式',
     unit_price: parseFloat(document.getElementById('p-price').value) || 0,
-    category: document.getElementById('p-category').value.trim(),
+    category: catName,
   };
   if (!data.name) { alert('請填寫產品名稱'); return; }
-  var p;
-  if (idEl) {
-    p = api('PATCH', '/api/products_services/' + idEl.value, data);
-  } else {
-    p = api('POST', '/api/products_services', data);
+
+  // 若分類名稱不在現有列表中，自動建立
+  var catPromise = Promise.resolve();
+  if (catName) {
+    catPromise = api('GET', '/api/product_categories').then(function(cats) {
+      var exists = cats.some(function(c) { return c.name === catName; });
+      if (!exists) {
+        return api('POST', '/api/product_categories', {name: catName, sort_order: 99})
+          .catch(function() { /* viewer 無權建分類，跳過 */ });
+      }
+    });
   }
-  p.then(function() { closeProdModal(); loadProducts(); })
-   .catch(function(e) { alert('儲存失敗：' + e.message); });
+
+  catPromise.then(function() {
+    var p;
+    if (idEl) {
+      p = api('PATCH', '/api/products_services/' + idEl.value, data);
+    } else {
+      p = api('POST', '/api/products_services', data);
+    }
+    p.then(function() { closeProdModal(); loadProducts(); })
+     .catch(function(e) { alert('儲存失敗：' + e.message); });
+  });
 }
 
 function deleteProduct(id) {

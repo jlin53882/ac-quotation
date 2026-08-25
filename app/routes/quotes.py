@@ -30,7 +30,8 @@ class QuoteCreate(BaseModel):
     customer_id: int
     quote_date: str
     expiry_date: str
-    project_name: str = ""
+    project_name: str  # 必填（移除預設值）
+    address: str = ""   # 新增：專案地址
     discount_amount: float = 0
     discount_pct: float = 0
     remark: str = ""
@@ -42,6 +43,7 @@ class QuoteUpdate(BaseModel):
     quote_date: Optional[str] = None
     expiry_date: Optional[str] = None
     project_name: Optional[str] = None
+    address: Optional[str] = None   # 新增
     discount_amount: Optional[float] = None
     discount_pct: Optional[float] = None
     remark: Optional[str] = None
@@ -94,10 +96,11 @@ def create_quote(req: QuoteCreate, user: dict = Depends(authenticate)):
         # 先 INSERT 取得 id
         cur = conn.execute(
             """INSERT INTO quotes (quote_no, customer_id, quote_date, expiry_date, project_name,
-               status, discount_amount, discount_pct, tax_rate, remark, created_by)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+               address, status, discount_amount, discount_pct, tax_rate, remark, created_by)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
             ("QT-PLACEHOLDER", req.customer_id, req.quote_date, req.expiry_date,
-             req.project_name, "draft", req.discount_amount, req.discount_pct, tax_rate, req.remark, user["id"]),
+             req.project_name, req.address, "draft", req.discount_amount, req.discount_pct,
+             tax_rate, req.remark, user["id"]),
         )
         qid = cur.lastrowid
         # 更新 quote_no
@@ -293,10 +296,11 @@ def copy_quote(qid: int, user: dict = Depends(authenticate)):
         today = date.today().isoformat()
         cur = conn.execute(
             """INSERT INTO quotes (quote_no, customer_id, quote_date, expiry_date, project_name,
-               status, discount_amount, discount_pct, tax_rate, remark, created_by)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+               address, status, discount_amount, discount_pct, tax_rate, remark, created_by)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
             ("QT-PLACEHOLDER", src["customer_id"], today, src["expiry_date"], src["project_name"],
-             "draft", src["discount_amount"], src["discount_pct"], src["tax_rate"], src["remark"], user["id"]),
+             src["address"], "draft", src["discount_amount"], src["discount_pct"],
+             src["tax_rate"], src["remark"], user["id"]),
         )
         new_id = cur.lastrowid
         quote_no = f"QT-{today.replace('-', '')}-{new_id:03d}"
