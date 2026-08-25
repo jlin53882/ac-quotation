@@ -24,6 +24,17 @@ env -u PYTHONPATH .venv/Scripts/python.exe -m pytest tests/ -v
 外網啟動.bat  # Tailscale Funnel → quote.tail13203e.ts.net → :8001
 ```
 
+### Discord 通知設定（選用）
+
+複製 `webhook.local.ps1.example` 為 `webhook.local.ps1`，填入你的 Discord webhook URL：
+
+```powershell
+# webhook.local.ps1
+$env:DISCORD_WEBHOOK_URL = "https://discord.com/api/webhooks/你的ID/你的TOKEN"
+```
+
+設定後，外網啟動時會自動推播通知到 Discord 頻道。
+
 ## 功能模組
 
 | 模組 | 說明 |
