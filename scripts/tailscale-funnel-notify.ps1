@@ -3,7 +3,7 @@
 # 用法：在 ac-quotation 專案根目錄執行
 
 param(
-    [string]$FunnelHost = "quote.tail13203e.ts.net",
+    # $FunnelHost no longer used (port 8443 instead of sub-path)
     [int]$Port = 8001,
     [string]$ProjectName = "空調報價系統"
 )
