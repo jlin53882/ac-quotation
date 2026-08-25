@@ -1,0 +1,4 @@
+# webhook.local.ps1
+# Discord webhook 設定（複製此檔為 webhook.local.ps1 後填入你的 webhook URL）
+# 此檔案不進版控， webhook.local.ps1.example 才會
+$env:DISCORD_WEBHOOK_URL = "YOUR_DISCORD_WEBHOOK_URL_HERE"
