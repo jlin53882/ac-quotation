@@ -31,7 +31,7 @@ env -u PYTHONPATH .venv/Scripts/python.exe -m pytest tests/ -v
 | 📊 報價單管理 | 新增/編輯/複製/發送/接受/拒絕/轉訂單 |
 | 📋 訂單管理 | 訂單狀態流（已確認→已交貨→已付款/已取消）|
 | 👥 客戶管理 | CRUD + soft-delete |
-| 📦 產品/服務 | CRUD + 12 筆空調種子 + import |
+| 📦 產品/服務 | CRUD + 14 筆空調種子 + import |
 | 📊 儀表板 | 報價/訂單/客戶統計卡片 |
 | 📈 報表分析 | 月度/客戶統計 |
 | ⚙️ 系統設定 | 稅率/公司名稱/有效天數 |
@@ -41,5 +41,4 @@ env -u PYTHONPATH .venv/Scripts/python.exe -m pytest tests/ -v
 - 後端：FastAPI + SQLite（WAL 併發）
 - 前端：單頁 SPA（sidebar + modal 表單）
 - 安全：esc() XSS / _safe() 公式防護 / RBAC viewer 403
-- 測試：87/87 pytest
-- 端口：8001（不撞 hvac 庫存 8000）
+- 測試：91/91 pytest
