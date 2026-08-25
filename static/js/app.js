@@ -104,6 +104,7 @@ function actionBtns(q) {
     btns.push('<button class="act-btn" onclick="showEditQuote(' + q.id + ')">✏️ 編輯</button>');
     btns.push('<button class="act-btn primary" onclick="sendQuote(' + q.id + ')">📤 發送</button>');
   } else if (q.status === 'sent') {
+    btns.push('<button class="act-btn" onclick="revertQuote(' + q.id + ')">↩️ 退回編輯</button>');
     btns.push('<button class="act-btn" style="color:#27ae60" onclick="acceptQuote(' + q.id + ')">✅ 接受</button>');
     btns.push('<button class="act-btn" style="color:#e74c3c" onclick="rejectQuote(' + q.id + ')">❌ 拒絕</button>');
   } else if (q.status === 'accepted') {
@@ -141,6 +142,12 @@ function copyQuote(id) {
     loadQuotes();
   });
 }
+function revertQuote(id) {
+  if (!confirm('確定退回編輯？報價單將回到草稿狀態。')) return;
+  api('POST', '/api/quotes/' + id + '/revert').then(function() { loadQuotes(); })
+    .catch(function(e) { alert('退回失敗：' + (e.detail || e.message)); });
+}
+
 function deleteQuote(id) {
   if (!confirm('確定刪除此草稿？')) return;
   api('DELETE', '/api/quotes/' + id).then(function() { loadQuotes(); });
@@ -443,7 +450,7 @@ function showQuoteDetail(qid) {
         html += '<td style="text-align:right">' + item.qty + '</td>';
         html += '<td>' + esc(item.unit) + '</td>';
         html += '<td style="text-align:right">' + formatMoney(item.unit_price) + '</td>';
-        html += '<td style="text-align:right">' + item.discount_pct + '%</td>';
+        html += '<td style="text-align:right">' + item.price_pct + '%</td>';
         html += '<td style="text-align:right;font-weight:600">' + formatMoney(item.subtotal) + '</td>';
         html += '</tr>';
       });
@@ -452,9 +459,9 @@ function showQuoteDetail(qid) {
     // 總覽
     html += '<div class="summary-panel">';
     html += '<div class="summary-row"><label>小計</label><span>' + formatMoney(q.subtotal) + '</span></div>';
-    html += '<div class="summary-row"><label>折扣</label><span>-' + formatMoney(q.discount_amount) + '</span></div>';
+    if (q.discount_amount > 0) html += '<div class="summary-row"><label>折扣</label><span>-' + formatMoney(q.discount_amount) + '</span></div>';
     html += '<div class="summary-row"><label>未稅</label><span>' + formatMoney(q.pre_tax) + '</span></div>';
-    html += '<div class="summary-row"><label>稅金 (' + ((q.tax_rate||0.05)*100) + '%)</label><span>' + formatMoney(q.tax) + '</span></div>';
+    if (q.tax > 0) html += '<div class="summary-row"><label>稅金 (' + ((q.tax_rate||0.05)*100) + '%)</label><span>' + formatMoney(q.tax) + '</span></div>';
     html += '<div class="summary-row total"><label>總計</label><span>' + formatMoney(q.total) + '</span></div>';
     html += '</div>';
     // 備註

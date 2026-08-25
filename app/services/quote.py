@@ -10,18 +10,19 @@ from fastapi import HTTPException
 
 # --- 權威試算公式 ---
 
-def calc_line_subtotal(qty: float, unit_price: float, discount_pct: float = 0) -> float:
-    """行 subtotal = round(qty × unit_price × (1 − discount_pct/100), 2)"""
-    return round(qty * unit_price * (1 - discount_pct / 100), 2)
+def calc_line_subtotal(qty: float, unit_price: float, price_pct: float = 100) -> float:
+    """行 subtotal = round(qty × unit_price × (price_pct / 100), 2)"""
+    effective = price_pct if price_pct > 0 else 100  # 0=全額（無折扣）
+    return round(qty * unit_price * (effective / 100), 2)
 
 
 def calc_quote_totals(items: list, discount_amount: float = 0, discount_pct: float = 0, tax_rate: float = 0.05) -> dict:
     """
     計算報價單完整試算。
-    items: list of dict with keys: qty, unit_price, discount_pct
-    回傳: {subtotal, discount_amount, discount_pct, pre_tax, tax, total}
+    items: list of dict with keys: qty, unit_price, price_pct
+    回傳: {subtotal, discount_amount, price_pct, pre_tax, tax, total}
     """
-    subtotal = round(sum(calc_line_subtotal(i["qty"], i["unit_price"], i.get("discount_pct", 0)) for i in items), 2)
+    subtotal = round(sum(calc_line_subtotal(i["qty"], i["unit_price"], i.get("price_pct", 100)) for i in items), 2)
 
     if discount_amount > 0:
         after_discount = round(subtotal - discount_amount, 2)
@@ -56,13 +57,13 @@ def calc_quote_totals(items: list, discount_amount: float = 0, discount_pct: flo
 # 合法轉換：{ from_status: [to_status, ...] }
 _TRANSITIONS = {
     "draft":    ["sent"],
-    "sent":     ["accepted", "rejected"],
+    "sent":     ["accepted", "rejected", "draft"],
     "accepted": ["converted"],
     # rejected / expired / converted = 終態，無任何操作
 }
 
 # 可改明細的狀態
-_EDITABLE_STATUSES = {"draft"}
+_EDITABLE_STATUSES = {"draft", "sent"}
 
 
 def validate_transition(current_status: str, new_status: str):

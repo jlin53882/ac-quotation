@@ -58,9 +58,9 @@ def _create_customer(client, token):
 
 def test_calc_line_subtotal():
     from app.services.quote import calc_line_subtotal
-    assert calc_line_subtotal(2, 1000, 0) == 2000
-    assert calc_line_subtotal(2, 1000, 10) == 1800  # 折扣 10%
-    assert calc_line_subtotal(3, 500, 5) == 1425
+    assert calc_line_subtotal(2, 1000, 0) == 2000  # price_pct=0 → default 100% → 全額
+    assert calc_line_subtotal(2, 1000, 65) == 1300  # 65% of price
+    assert calc_line_subtotal(3, 500, 50) == 750    # 50% of price
 
 
 def test_calc_quote_totals():
@@ -188,13 +188,13 @@ def test_invalid_transition_accepted_to_reject_409(client, token):
     assert r.status_code == 409
 
 
-def test_edit_after_send_409(client, token):
-    """sent 後改明細 → 409"""
+def test_edit_after_send(client, token):
+    """sent 後可改明細（退回編輯）"""
     cid = _create_customer(client, token)
     qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "project_name": "測試專案", "items": _make_items()}, headers=auth(token)).json()["id"]
     client.post(f"/api/quotes/{qid}/send", headers=auth(token))
     r = client.patch(f"/api/quotes/{qid}", json={"items": _make_items(qty=5)}, headers=auth(token))
-    assert r.status_code == 409
+    assert r.status_code == 200
 
 
 # --- 複製 ---

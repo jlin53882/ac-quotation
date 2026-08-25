@@ -102,15 +102,18 @@ def delete_customer(cid: int, user: dict = Depends(authenticate)):
         row = conn.execute("SELECT id FROM customers WHERE id=? AND is_deleted=0", (cid,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="客戶不存在")
-        # 連鎖刪除：quote_items → quotes → order_items → orders → customers
-        quote_ids = [r["id"] for r in conn.execute("SELECT id FROM quotes WHERE customer_id=?", (cid,)).fetchall()]
-        for qid in quote_ids:
-            conn.execute("DELETE FROM quote_items WHERE quote_id=?", (qid,))
-        conn.execute("DELETE FROM quotes WHERE customer_id=?", (cid,))
+        # 連鎖刪除順序（FK 無 CASCADE 的要先處理）：
+        # 1. order_items → 2. orders（先清 quote_id 再刪）→ 3. quote_items → 4. quotes → 5. customers
         order_ids = [r["id"] for r in conn.execute("SELECT id FROM orders WHERE customer_id=?", (cid,)).fetchall()]
         for oid in order_ids:
             conn.execute("DELETE FROM order_items WHERE order_id=?", (oid,))
+        quote_ids = [r["id"] for r in conn.execute("SELECT id FROM quotes WHERE customer_id=?", (cid,)).fetchall()]
+        for qid in quote_ids:
+            conn.execute("UPDATE orders SET quote_id=NULL WHERE quote_id=?", (qid,))
         conn.execute("DELETE FROM orders WHERE customer_id=?", (cid,))
+        for qid in quote_ids:
+            conn.execute("DELETE FROM quote_items WHERE quote_id=?", (qid,))
+        conn.execute("DELETE FROM quotes WHERE customer_id=?", (cid,))
         cur = conn.execute("UPDATE customers SET is_deleted=1 WHERE id=?", (cid,))
         conn.commit()
         if cur.rowcount == 0:

@@ -1,14 +1,14 @@
 /* quote-form.js - 新增/編輯報價單完整表單（混合式客戶輸入 + 自動建立）*/
 var FORM_CUSTOMERS = [];
 var FORM_PRODUCTS = [];
-var FORM_ITEMS = [];  // [{line_no,name,spec,qty,unit,unit_price,discount_pct,subtotal}]
+var FORM_ITEMS = [];  // [{line_no,name,spec,qty,unit,unit_price,price_pct,subtotal}]
 var FORM_TAX_RATE = 0.05;
 var FORM_TAX_ON = true;  // 含稅開關：true=加稅, false=不含稅
 var FORM_EDIT_ID = null;
 
 function showNewQuote() {
   FORM_EDIT_ID = null;
-  FORM_ITEMS = [{line_no:1,name:'',spec:'',qty:1,unit:'式',unit_price:0,discount_pct:0,subtotal:0}];
+  FORM_ITEMS = [{line_no:1,name:'',spec:'',qty:1,unit:'式',unit_price:0,price_pct:0,subtotal:0}];
   Promise.all([
     api('GET','/api/customers'),
     api('GET','/api/products_services'),
@@ -33,8 +33,9 @@ function showEditQuote(qid) {
     FORM_PRODUCTS = res[1];
     FORM_TAX_RATE = res[2].tax_rate || 0.05;
     var q = res[3];
+    FORM_TAX_ON = q.tax_rate > 0;  // 根據已有 tax_rate 設定開關
     FORM_ITEMS = q.items.map(function(item,i){
-      return {line_no:i+1,name:item.name,spec:item.spec,qty:item.qty,unit:item.unit,unit_price:item.unit_price,discount_pct:item.discount_pct,subtotal:item.subtotal};
+      return {line_no:i+1,name:item.name,spec:item.spec,qty:item.qty,unit:item.unit,unit_price:item.unit_price,price_pct:item.price_pct,subtotal:item.subtotal};
     });
     renderQuoteForm(true, q);
   });
@@ -200,14 +201,14 @@ function addProductToItems() {
   var p = FORM_PRODUCTS.find(function(x){return x.id==opt.value;});
   if (!p) return;
   var sub = Math.round(1 * p.unit_price * 100) / 100;
-  FORM_ITEMS.push({line_no:FORM_ITEMS.length+1,name:p.name,spec:p.spec,qty:1,unit:p.unit,unit_price:p.unit_price,discount_pct:0,subtotal:sub});
+  FORM_ITEMS.push({line_no:FORM_ITEMS.length+1,name:p.name,spec:p.spec,qty:1,unit:p.unit,unit_price:p.unit_price,price_pct:0,subtotal:sub});
   sel.selectedIndex = 0;
   renderItems();
   recalcSummary();
 }
 
 function addEmptyItem() {
-  FORM_ITEMS.push({line_no:FORM_ITEMS.length+1,name:'',spec:'',qty:1,unit:'式',unit_price:0,discount_pct:0,subtotal:0});
+  FORM_ITEMS.push({line_no:FORM_ITEMS.length+1,name:'',spec:'',qty:1,unit:'式',unit_price:0,price_pct:0,subtotal:0});
   renderItems();
 }
 
@@ -220,13 +221,13 @@ function removeItem(idx) {
 
 function onItemChange(idx, field, val) {
   var item = FORM_ITEMS[idx];
-  if (field==='qty'||field==='unit_price'||field==='discount_pct') {
+  if (field==='qty'||field==='unit_price'||field==='price_pct') {
     item[field] = parseFloat(val)||0;
   } else {
     item[field] = val;
   }
   // recalc line subtotal
-  item.subtotal = Math.round(item.qty * item.unit_price * (1 - item.discount_pct/100) * 100) / 100;
+  item.subtotal = Math.round(item.qty * item.unit_price * ((item.price_pct > 0 ? item.price_pct : 100)/100) * 100) / 100;
   document.getElementById('line-sub-'+idx).textContent = '$' + item.subtotal.toLocaleString();
   recalcSummary();
 }
@@ -236,7 +237,7 @@ function renderItems() {
   var html = '';
   FORM_ITEMS.forEach(function(item, i) {
     // 防禦性重算
-    item.subtotal = Math.round(item.qty * item.unit_price * (1 - item.discount_pct/100) * 100) / 100;
+    item.subtotal = Math.round(item.qty * item.unit_price * ((item.price_pct > 0 ? item.price_pct : 100)/100) * 100) / 100;
     html += '<tr>';
     html += '<td style="text-align:center">'+(i+1)+'</td>';
     html += '<td><input class="name-col" value="'+esc(item.name)+'" onchange="onItemChange('+i+',\'name\',this.value)"></td>';
@@ -244,7 +245,7 @@ function renderItems() {
     html += '<td><input type="number" value="'+item.qty+'" min="0" step="1" onchange="onItemChange('+i+',\'qty\',this.value)"></td>';
     html += '<td><input value="'+esc(item.unit)+'" style="width:50px" onchange="onItemChange('+i+',\'unit\',this.value)"></td>';
     html += '<td><input type="number" value="'+item.unit_price+'" min="0" step="1" onchange="onItemChange('+i+',\'unit_price\',this.value)"></td>';
-    html += '<td><input type="number" value="'+item.discount_pct+'" min="0" max="100" step="1" onchange="onItemChange('+i+',\'discount_pct\',this.value)"></td>';
+    html += '<td><input type="number" value="'+item.price_pct+'" min="0" max="100" step="1" onchange="onItemChange('+i+',\'price_pct\',this.value)"></td>';
     html += '<td class="subtotal-cell" id="line-sub-'+i+'">$'+item.subtotal.toLocaleString()+'</td>';
     html += '<td><button class="btn-del-row" onclick="removeItem('+i+')">✕</button></td>';
     html += '</tr>';
@@ -330,7 +331,7 @@ function _gatherForm() {
     tax_rate: FORM_TAX_ON ? -1 : 0,  // OFF=0%稅, ON=-1(用設定值)
     remark: document.getElementById('q-remark').value,
     items: validItems.map(function(item,i){
-      return {line_no:i+1,name:item.name,spec:item.spec,qty:item.qty,unit:item.unit,unit_price:item.unit_price,discount_pct:item.discount_pct};
+      return {line_no:i+1,name:item.name,spec:item.spec,qty:item.qty,unit:item.unit,unit_price:item.unit_price,price_pct:item.price_pct};
     }),
   };
 }

@@ -23,7 +23,7 @@ class QuoteItemIn(BaseModel):
     qty: float = 1
     unit: str = "式"
     unit_price: float = 0
-    discount_pct: float = 0
+    price_pct: float = 0
 
 
 class QuoteCreate(BaseModel):
@@ -45,6 +45,7 @@ class QuoteUpdate(BaseModel):
     expiry_date: Optional[str] = None
     project_name: Optional[str] = None
     address: Optional[str] = None   # 新增
+    tax_rate: Optional[float] = None  # -1=用設定值, 0=不含稅, >0=指定稅率
     discount_amount: Optional[float] = None
     discount_pct: Optional[float] = None
     remark: Optional[str] = None
@@ -70,13 +71,13 @@ def _rebuild_items(conn, quote_id: int, items: List[QuoteItemIn], tax_rate: floa
     conn.execute("DELETE FROM quote_items WHERE quote_id=?", (quote_id,))
     item_dicts = []
     for item in items:
-        line_sub = calc_line_subtotal(item.qty, item.unit_price, item.discount_pct)
+        line_sub = calc_line_subtotal(item.qty, item.unit_price, item.price_pct)
         conn.execute(
             """INSERT INTO quote_items (quote_id, line_no, name, spec, qty, unit, unit_price, discount_pct, subtotal)
                VALUES (?,?,?,?,?,?,?,?,?)""",
-            (quote_id, item.line_no, item.name, item.spec, item.qty, item.unit, item.unit_price, item.discount_pct, line_sub),
+            (quote_id, item.line_no, item.name, item.spec, item.qty, item.unit, item.unit_price, item.price_pct, line_sub),
         )
-        item_dicts.append({"qty": item.qty, "unit_price": item.unit_price, "discount_pct": item.discount_pct})
+        item_dicts.append({"qty": item.qty, "unit_price": item.unit_price, "price_pct": item.price_pct})
     return item_dicts
 
 
@@ -158,7 +159,7 @@ def get_quote(qid: int, user: dict = Depends(authenticate)):
     conn = get_db()
     try:
         row = conn.execute(
-            "SELECT q.*, c.name AS customer_name FROM quotes q LEFT JOIN customers c ON q.customer_id=c.id WHERE q.id=?",
+            "SELECT q.*, c.name AS customer_name, c.contact, c.phone, c.email FROM quotes q LEFT JOIN customers c ON q.customer_id=c.id WHERE q.id=?",
             (qid,),
         ).fetchone()
         if not row:
@@ -187,7 +188,7 @@ def update_quote(qid: int, req: QuoteUpdate, user: dict = Depends(authenticate))
 
         # 有傳 items → 整批覆寫 + 重算（折扣用既有值或新值）
         if req.items is not None:
-            tax_rate = _get_tax_rate(conn)
+            tax_rate = req.tax_rate if req.tax_rate is not None and req.tax_rate >= 0 else _get_tax_rate(conn)
             cur_q = conn.execute("SELECT discount_amount, discount_pct FROM quotes WHERE id=?", (qid,)).fetchone()
             da = req.discount_amount if req.discount_amount is not None else (cur_q["discount_amount"] if cur_q else 0)
             dp = req.discount_pct if req.discount_pct is not None else (cur_q["discount_pct"] if cur_q else 0)
@@ -202,7 +203,7 @@ def update_quote(qid: int, req: QuoteUpdate, user: dict = Depends(authenticate))
 
         # 改折扣但沒帶 items → 也要重算
         elif req.discount_amount is not None or req.discount_pct is not None:
-            tax_rate = _get_tax_rate(conn)
+            tax_rate = req.tax_rate if req.tax_rate is not None and req.tax_rate >= 0 else _get_tax_rate(conn)
             cur_q = conn.execute("SELECT discount_amount, discount_pct FROM quotes WHERE id=?", (qid,)).fetchone()
             da = req.discount_amount if req.discount_amount is not None else (cur_q["discount_amount"] if cur_q else 0)
             dp = req.discount_pct if req.discount_pct is not None else (cur_q["discount_pct"] if cur_q else 0)
@@ -280,6 +281,22 @@ def reject_quote(qid: int, user: dict = Depends(authenticate)):
             raise HTTPException(status_code=404, detail="報價單不存在")
         validate_transition(row["status"], "rejected")
         conn.execute("UPDATE quotes SET status='rejected' WHERE id=?", (qid,))
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@router.post("/{qid}/revert")
+def revert_quote(qid: int, user: dict = Depends(authenticate)):
+    """退回編輯：sent → draft。"""
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT status FROM quotes WHERE id=?", (qid,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="報價單不存在")
+        validate_transition(row["status"], "draft")
+        conn.execute("UPDATE quotes SET status='draft', sent_at=NULL WHERE id=?", (qid,))
         conn.commit()
         return {"ok": True}
     finally:
