@@ -61,12 +61,18 @@ def get_customer(cid: int, user: dict = Depends(authenticate)):
 def create_customer(req: CustomerCreate, user: dict = Depends(authenticate)):
     conn = get_db()
     try:
+        # 去重：名稱已存在 → 回傳已有 ID（自動建立遇到重複 = 跳過）
+        exists = conn.execute(
+            "SELECT id FROM customers WHERE name=? AND is_deleted=0", (req.name,)
+        ).fetchone()
+        if exists:
+            return {"id": exists["id"], "ok": True, "exists": True}
         cur = conn.execute(
             "INSERT INTO customers (name, contact, phone, email, address) VALUES (?,?,?,?,?)",
             (req.name, req.contact, req.phone, req.email, req.address),
         )
         conn.commit()
-        return {"id": cur.lastrowid, "ok": True}
+        return {"id": cur.lastrowid, "ok": True, "exists": False}
     finally:
         conn.close()
 

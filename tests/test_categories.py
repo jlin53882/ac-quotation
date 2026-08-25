@@ -54,10 +54,12 @@ class TestCategories:
         assert r.status_code == 200
         assert r.json()["ok"] is True
 
-    def test_create_duplicate_409(self, client, token):
-        client.post("/api/product_categories", json={"name": "重複分類"}, headers=auth(token))
-        r = client.post("/api/product_categories", json={"name": "重複分類"}, headers=auth(token))
-        assert r.status_code == 409
+    def test_create_duplicate_returns_existing(self, client, token):
+        r1 = client.post("/api/product_categories", json={"name": "重複分類"}, headers=auth(token))
+        r2 = client.post("/api/product_categories", json={"name": "重複分類"}, headers=auth(token))
+        assert r2.status_code == 200
+        assert r2.json()["exists"] is True
+        assert r2.json()["id"] == r1.json()["id"]
 
     def test_delete_category(self, client, token):
         r = client.post("/api/product_categories", json={"name": "待刪分類"}, headers=auth(token))

@@ -46,13 +46,13 @@ def create_category(req: CategoryCreate, user: dict = Depends(authenticate)):
             "SELECT id FROM product_categories WHERE name=?", (req.name,)
         ).fetchone()
         if exists:
-            raise HTTPException(status_code=409, detail="分類名稱已存在")
+            return {"id": exists["id"], "ok": True, "exists": True}
         cur = conn.execute(
             "INSERT INTO product_categories (name, sort_order) VALUES (?, ?)",
             (req.name, req.sort_order),
         )
         conn.commit()
-        return {"id": cur.lastrowid, "ok": True}
+        return {"id": cur.lastrowid, "ok": True, "exists": False}
     finally:
         conn.close()
 
