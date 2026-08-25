@@ -77,6 +77,21 @@ def test_delete_customer_no_relations(client, token):
     assert not any(c["id"] == cid for c in rows)
 
 
+def test_get_customer_by_id(client, token):
+    """GET /api/customers/{cid} 回傳單筆客戶"""
+    cid = client.post("/api/customers", json={"name": "查單筆", "phone": "0900"}, headers=auth(token)).json()["id"]
+    r = client.get(f"/api/customers/{cid}", headers=auth(token))
+    assert r.status_code == 200
+    assert r.json()["name"] == "查單筆"
+    assert r.json()["phone"] == "0900"
+
+
+def test_get_customer_not_found(client, token):
+    """GET /api/customers/99999 → 404"""
+    r = client.get("/api/customers/99999", headers=auth(token))
+    assert r.status_code == 404
+
+
 def test_delete_customer_with_quote_409(client, token):
     """有關聯報價時刪除回 409。"""
     cid = client.post("/api/customers", json={"name": "有報價客戶"}, headers=auth(token)).json()["id"]

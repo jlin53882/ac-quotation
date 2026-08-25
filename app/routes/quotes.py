@@ -83,6 +83,13 @@ def _rebuild_items(conn, quote_id: int, items: List[QuoteItemIn], tax_rate: floa
 def create_quote(req: QuoteCreate, user: dict = Depends(authenticate)):
     conn = get_db()
     try:
+        # FK 檢查
+        cust = conn.execute("SELECT id FROM customers WHERE id=? AND is_deleted=0", (req.customer_id,)).fetchone()
+        if not cust:
+            raise HTTPException(status_code=400, detail="客戶不存在")
+        # 空明細檢查
+        if not req.items:
+            raise HTTPException(status_code=400, detail="至少需要一個明細項目")
         tax_rate = _get_tax_rate(conn)
         # 先 INSERT 取得 id
         cur = conn.execute(

@@ -231,3 +231,24 @@ def test_convert_idempotent_409(client, token):
     client.post(f"/api/quotes/{qid}/convert", headers=auth(token))
     r = client.post(f"/api/quotes/{qid}/convert", headers=auth(token))
     assert r.status_code == 409
+
+
+def test_create_quote_bad_customer_400(client, token):
+    """FK 不存在 → 400"""
+    r = client.post("/api/quotes", json={
+        "customer_id": 99999, "quote_date": "2026-08-25", "expiry_date": "2026-09-25",
+        "items": [{"line_no": 1, "name": "x", "qty": 1, "unit": "式", "unit_price": 100}]
+    }, headers=auth(token))
+    assert r.status_code == 400
+    assert "客戶不存在" in r.json()["detail"]
+
+
+def test_create_quote_empty_items_400(client, token):
+    """空明細 → 400"""
+    cid = _create_customer(client, token)
+    r = client.post("/api/quotes", json={
+        "customer_id": cid, "quote_date": "2026-08-25", "expiry_date": "2026-09-25",
+        "items": []
+    }, headers=auth(token))
+    assert r.status_code == 400
+    assert "明細" in r.json()["detail"]

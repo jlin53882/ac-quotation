@@ -42,6 +42,21 @@ def list_customers(user: dict = Depends(authenticate)):
         conn.close()
 
 
+@router.get("/{cid}")
+def get_customer(cid: int, user: dict = Depends(authenticate)):
+    """取得單筆客戶資料。"""
+    conn = get_db()
+    try:
+        row = conn.execute(
+            "SELECT * FROM customers WHERE id=? AND is_deleted=0", (cid,)
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="客戶不存在")
+        return dict(row)
+    finally:
+        conn.close()
+
+
 @router.post("")
 def create_customer(req: CustomerCreate, user: dict = Depends(authenticate)):
     conn = get_db()
