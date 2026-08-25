@@ -99,6 +99,7 @@ function statusLabel(s) {
 
 function actionBtns(q) {
   var btns = [];
+  btns.push('<button class="act-btn" onclick="showQuoteDetail(' + q.id + ')">📋 查看</button>');
   if (q.status === 'draft') {
     btns.push('<button class="act-btn" onclick="showEditQuote(' + q.id + ')">✏️ 編輯</button>');
     btns.push('<button class="act-btn primary" onclick="sendQuote(' + q.id + ')">📤 發送</button>');
@@ -389,6 +390,128 @@ function closeProdModal() {
   if (m) m.remove();
 }
 
+// ==================== 查看詳情 Modal ====================
+
+function showQuoteDetail(qid) {
+  api('GET', '/api/quotes/' + qid).then(function(q) {
+    var stMap = {draft:'📝 草稿',sent:'📤 已發送',accepted:'✅ 已接受',rejected:'❌ 已拒絕',expired:'⏰ 已失效',converted:'已轉訂單'};
+    var stLabel = stMap[q.status] || q.status;
+    var stCls = 'st-' + q.status;
+    var html = '<div class="modal-overlay" id="detailModal" onclick="if(event.target===this)closeDetailModal()">';
+    html += '<div class="modal">';
+    html += '<div class="modal-header"><h2>📋 ' + esc(q.quote_no) + '</h2><button class="modal-close" onclick="closeDetailModal()">✕ 關閉</button></div>';
+    html += '<div class="modal-body">';
+    // 基本資訊
+    html += '<div class="q-grid" style="margin-bottom:16px">';
+    html += '<div class="q-field"><label>狀態</label><span class="st-badge ' + stCls + '">' + stLabel + '</span></div>';
+    html += '<div class="q-field"><label>客戶</label><div>' + esc(q.customer_name || '-') + '</div></div>';
+    html += '<div class="q-field"><label>聯絡人</label><div>' + esc(q.contact || '-') + '</div></div>';
+    html += '<div class="q-field"><label>聯絡電話</label><div>' + esc(q.phone || '-') + '</div></div>';
+    html += '<div class="q-field" style="grid-column:span 2"><label>電子郵件</label><div>' + esc(q.email || '-') + '</div></div>';
+    html += '</div>';
+    html += '<div class="q-grid three" style="margin-bottom:16px">';
+    html += '<div class="q-field"><label>報價日期</label><div>' + esc(q.quote_date) + '</div></div>';
+    html += '<div class="q-field"><label>有效期限</label><div>' + esc(q.expiry_date) + '</div></div>';
+    html += '<div class="q-field"><label>建立者</label><div>' + (q.created_by || '-') + '</div></div>';
+    html += '</div>';
+    html += '<div class="q-grid" style="margin-bottom:16px">';
+    html += '<div class="q-field" style="grid-column:span 2"><label>專案名稱</label><div>' + esc(q.project_name || '-') + '</div></div>';
+    html += '<div class="q-field" style="grid-column:span 2"><label>地址</label><div>' + esc(q.address || '-') + '</div></div>';
+    html += '</div>';
+    // 項目明細
+    if (q.items && q.items.length > 0) {
+      html += '<div style="margin-bottom:16px"><h3 style="font-size:14px;margin-bottom:8px;color:#555">項目明細</h3>';
+      html += '<table class="quote-table"><thead><tr><th>項次</th><th>項目名稱</th><th>規格</th><th>數量</th><th>單位</th><th>單價</th><th>折扣%</th><th>小計</th></tr></thead><tbody>';
+      q.items.forEach(function(item) {
+        html += '<tr>';
+        html += '<td style="text-align:center">' + item.line_no + '</td>';
+        html += '<td>' + esc(item.name) + '</td>';
+        html += '<td>' + esc(item.spec || '-') + '</td>';
+        html += '<td style="text-align:right">' + item.qty + '</td>';
+        html += '<td>' + esc(item.unit) + '</td>';
+        html += '<td style="text-align:right">' + formatMoney(item.unit_price) + '</td>';
+        html += '<td style="text-align:right">' + item.discount_pct + '%</td>';
+        html += '<td style="text-align:right;font-weight:600">' + formatMoney(item.subtotal) + '</td>';
+        html += '</tr>';
+      });
+      html += '</tbody></table></div>';
+    }
+    // 總覽
+    html += '<div class="summary-panel">';
+    html += '<div class="summary-row"><label>小計</label><span>' + formatMoney(q.subtotal) + '</span></div>';
+    html += '<div class="summary-row"><label>折扣</label><span>-' + formatMoney(q.discount_amount) + '</span></div>';
+    html += '<div class="summary-row"><label>未稅</label><span>' + formatMoney(q.pre_tax) + '</span></div>';
+    html += '<div class="summary-row"><label>稅金 (' + ((q.tax_rate||0.05)*100) + '%)</label><span>' + formatMoney(q.tax) + '</span></div>';
+    html += '<div class="summary-row total"><label>總計</label><span>' + formatMoney(q.total) + '</span></div>';
+    html += '</div>';
+    // 備註
+    if (q.remark) {
+      html += '<div style="margin-top:16px"><h3 style="font-size:14px;margin-bottom:4px;color:#555">備註</h3><p style="color:#666;font-size:13px;white-space:pre-wrap">' + esc(q.remark) + '</p></div>';
+    }
+    html += '</div>';
+    html += '<div class="modal-footer">';
+    html += '<button class="act-btn" onclick="closeDetailModal()">關閉</button>';
+    html += '</div>';
+    html += '</div></div>';
+    document.body.insertAdjacentHTML('beforeend', html);
+  });
+}
+
+function showOrderDetail(oid) {
+  api('GET', '/api/orders/' + oid).then(function(o) {
+    var stMap = {confirmed:'✅ 已確認',delivered:'🚚 已交貨',paid:'💰 已付款',cancelled:'❌ 已取消'};
+    var stLabel = stMap[o.status] || o.status;
+    var stCls = 'st-' + o.status;
+    var html = '<div class="modal-overlay" id="detailModal" onclick="if(event.target===this)closeDetailModal()">';
+    html += '<div class="modal">';
+    html += '<div class="modal-header"><h2>📋 ' + esc(o.order_no) + '</h2><button class="modal-close" onclick="closeDetailModal()">✕ 關閉</button></div>';
+    html += '<div class="modal-body">';
+    // 基本資訊
+    html += '<div class="q-grid" style="margin-bottom:16px">';
+    html += '<div class="q-field"><label>狀態</label><span class="st-badge ' + stCls + '">' + stLabel + '</span></div>';
+    html += '<div class="q-field"><label>客戶</label><div>' + esc(o.customer_name || '-') + '</div></div>';
+    html += '<div class="q-field"><label>訂單日期</label><div>' + esc(o.order_date) + '</div></div>';
+    html += '<div class="q-field"><label>來源報價</label><div>' + esc(o.quote_no || '-') + '</div></div>';
+    html += '</div>';
+    // 項目明細
+    if (o.items && o.items.length > 0) {
+      html += '<div style="margin-bottom:16px"><h3 style="font-size:14px;margin-bottom:8px;color:#555">訂單明細</h3>';
+      html += '<table class="quote-table"><thead><tr><th>項次</th><th>項目名稱</th><th>規格</th><th>數量</th><th>單位</th><th>單價</th><th>小計</th></tr></thead><tbody>';
+      o.items.forEach(function(item) {
+        html += '<tr>';
+        html += '<td style="text-align:center">' + item.line_no + '</td>';
+        html += '<td>' + esc(item.name) + '</td>';
+        html += '<td>' + esc(item.spec || '-') + '</td>';
+        html += '<td style="text-align:right">' + item.qty + '</td>';
+        html += '<td>' + esc(item.unit) + '</td>';
+        html += '<td style="text-align:right">' + formatMoney(item.unit_price) + '</td>';
+        html += '<td style="text-align:right;font-weight:600">' + formatMoney(item.subtotal) + '</td>';
+        html += '</tr>';
+      });
+      html += '</tbody></table></div>';
+    }
+    // 總覽
+    html += '<div class="summary-panel">';
+    html += '<div class="summary-row total"><label>總計</label><span>' + formatMoney(o.total) + '</span></div>';
+    html += '</div>';
+    // 備註
+    if (o.remark) {
+      html += '<div style="margin-top:16px"><h3 style="font-size:14px;margin-bottom:4px;color:#555">備註</h3><p style="color:#666;font-size:13px;white-space:pre-wrap">' + esc(o.remark) + '</p></div>';
+    }
+    html += '</div>';
+    html += '<div class="modal-footer">';
+    html += '<button class="act-btn" onclick="closeDetailModal()">關閉</button>';
+    html += '</div>';
+    html += '</div></div>';
+    document.body.insertAdjacentHTML('beforeend', html);
+  });
+}
+
+function closeDetailModal() {
+  var m = document.getElementById('detailModal');
+  if (m) m.remove();
+}
+
 // ==================== 訂單頁 ====================
 
 function loadOrders() {
@@ -424,6 +547,7 @@ function orderStatusLabel(s) {
 
 function orderActionBtns(o) {
   var btns = [];
+  btns.push('<button class="act-btn" onclick="showOrderDetail(' + o.id + ')">📋 查看</button>');
   if (o.status !== 'cancelled') {
     if (o.status === 'confirmed') btns.push('<button class="act-btn" onclick="changeOrderStatus(' + o.id + ',\'delivered\')">🚚 已交貨</button>');
     if (o.status !== 'paid') btns.push('<button class="act-btn" onclick="changeOrderStatus(' + o.id + ',\'paid\')">💰 已付款</button>');
