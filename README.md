@@ -53,3 +53,22 @@ $env:DISCORD_WEBHOOK_URL = "https://discord.com/api/webhooks/你的ID/你的TOKE
 - 前端：單頁 SPA（sidebar + modal 表單）
 - 安全：esc() XSS / _safe() 公式防護 / RBAC viewer 403
 - 測試：91/91 pytest
+
+## 專案結構
+
+```
+ac-quotation/
+├── main.py                  # FastAPI 入口
+├── app/
+│   ├── routes/              # API 路由（auth/customers/products/quotes/orders/stats/report/export）
+│   ├── services/            # 業務邏輯（quote 試算/order 狀態機）
+│   ├── models.py            # Pydantic 模型
+│   └── database.py          # SQLite 連線管理
+├── static/
+│   ├── js/                  # 前端 JS（app.js + modals/）
+│   └── css/                 # 樣式
+├── tests/                   # 91 支 pytest
+├── scripts/                 # 監控 + Tailscale Funnel 腳本
+├── docs/                    # 維護文件
+└── .hermes/plans/           # 本地 plan（不進版控）
+```
