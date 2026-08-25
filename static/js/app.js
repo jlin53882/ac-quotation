@@ -100,6 +100,7 @@ function statusLabel(s) {
 function actionBtns(q) {
   var btns = [];
   if (q.status === 'draft') {
+    btns.push('<button class="act-btn" onclick="showEditQuote(' + q.id + ')">✏️ 編輯</button>');
     btns.push('<button class="act-btn primary" onclick="sendQuote(' + q.id + ')">📤 發送</button>');
     btns.push('<button class="act-btn" onclick="deleteQuote(' + q.id + ')">🗑 刪除</button>');
   } else if (q.status === 'sent') {
