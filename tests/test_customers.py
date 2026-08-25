@@ -122,3 +122,37 @@ def test_update_customer_404(client, token):
 def test_delete_customer_404(client, token):
     r = client.delete("/api/customers/99999", headers=auth(token))
     assert r.status_code == 404
+
+
+# --- 連鎖刪除 & 去重 ---
+
+def test_delete_customer_cascade_quotes(client, token):
+    """刪除客戶 → 連鎖刪除其報價單（含明細）。"""
+    cid = client.post("/api/customers", json={"name": "連鎖刪客戶"}, headers=auth(token)).json()["id"]
+    # 透過 API 建一筆報價（含明細）
+    r = client.post("/api/quotes", json={
+        "customer_id": cid, "quote_date": "2026-08-25", "expiry_date": "2026-09-25",
+        "project_name": "測試專案",
+        "items": [{"line_no": 1, "name": "項目", "qty": 1, "unit": "式", "unit_price": 100}],
+    }, headers=auth(token))
+    assert r.status_code == 200
+    qid = r.json()["id"]
+    # 刪客戶
+    r = client.delete(f"/api/customers/{cid}", headers=auth(token))
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
+    # 報價單被連鎖刪除
+    r2 = client.get(f"/api/quotes/{qid}", headers=auth(token))
+    assert r2.status_code == 404
+
+
+def test_create_customer_duplicate_returns_existing(client, token):
+    """同名客戶第二次建立 → 回傳同一 id。"""
+    r1 = client.post("/api/customers", json={"name": "重複客戶"}, headers=auth(token))
+    assert r1.status_code == 200
+    cid1 = r1.json()["id"]
+    assert r1.json()["exists"] is False
+    r2 = client.post("/api/customers", json={"name": "重複客戶"}, headers=auth(token))
+    assert r2.status_code == 200
+    assert r2.json()["id"] == cid1
+    assert r2.json()["exists"] is True

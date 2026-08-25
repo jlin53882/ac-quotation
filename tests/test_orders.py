@@ -133,3 +133,33 @@ def test_status_invalid_400(client, token):
 def test_unauthenticated(client):
     r = client.get("/api/orders")
     assert r.status_code == 401
+
+
+# --- 刪除 ---
+
+def test_delete_order(client, token):
+    oid = _create_order(client, token)
+    r = client.delete(f"/api/orders/{oid}", headers=auth_h(token))
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
+
+
+def test_delete_order_cascade_items(client, token):
+    """刪除訂單 → order_items 連鎖刪除。"""
+    oid = _create_order(client, token)
+    # 手動塞一筆 order_items
+    import sqlite3, app.config as cfg
+    conn = sqlite3.connect(cfg.DB_PATH)
+    conn.execute(
+        "INSERT INTO order_items (order_id, line_no, name, spec, qty, unit, unit_price, subtotal) VALUES (?,?,?,?,?,?,?,?)",
+        (oid, 1, "項目", "", 1, "式", 100, 100),
+    )
+    conn.commit()
+    conn.close()
+    r = client.delete(f"/api/orders/{oid}", headers=auth_h(token))
+    assert r.status_code == 200
+    # 確認 order_items 也被刪
+    conn = sqlite3.connect(cfg.DB_PATH)
+    rows = conn.execute("SELECT id FROM order_items WHERE order_id=?", (oid,)).fetchall()
+    conn.close()
+    assert rows == []

@@ -295,3 +295,84 @@ def test_copy_quote_preserves_address(client, token):
     new_id = r.json()["id"]
     new_q = client.get(f"/api/quotes/{new_id}", headers=auth(token)).json()
     assert new_q["address"] == "高雄市前鎮區"
+
+
+# --- 刪除（各種狀態） ---
+
+def test_delete_quote_accepted(client, token):
+    """accepted 狀態刪除成功。"""
+    cid = _create_customer(client, token)
+    qid = client.post("/api/quotes", json={
+        "customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24",
+        "project_name": "測試專案", "items": _make_items(),
+    }, headers=auth(token)).json()["id"]
+    client.post(f"/api/quotes/{qid}/send", headers=auth(token))
+    client.post(f"/api/quotes/{qid}/accept", headers=auth(token))
+    r = client.delete(f"/api/quotes/{qid}", headers=auth(token))
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
+
+
+def test_delete_quote_sent(client, token):
+    """sent 狀態刪除成功。"""
+    cid = _create_customer(client, token)
+    qid = client.post("/api/quotes", json={
+        "customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24",
+        "project_name": "測試專案", "items": _make_items(),
+    }, headers=auth(token)).json()["id"]
+    client.post(f"/api/quotes/{qid}/send", headers=auth(token))
+    r = client.delete(f"/api/quotes/{qid}", headers=auth(token))
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
+
+
+def test_delete_quote_cascade_items(client, token):
+    """刪除報價 → quote_items 連鎖刪除。"""
+    cid = _create_customer(client, token)
+    qid = client.post("/api/quotes", json={
+        "customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24",
+        "project_name": "測試專案", "items": _make_items(),
+    }, headers=auth(token)).json()["id"]
+    r = client.delete(f"/api/quotes/{qid}", headers=auth(token))
+    assert r.status_code == 200
+    # 確認 quote_items 也被刪
+    import sqlite3, app.config as cfg
+    conn = sqlite3.connect(cfg.DB_PATH)
+    rows = conn.execute("SELECT id FROM quote_items WHERE quote_id=?", (qid,)).fetchall()
+    conn.close()
+    assert rows == []
+
+
+# --- 稅率覆蓋 ---
+
+def test_create_quote_tax_rate_override(client, token):
+    """tax_rate=0 覆蓋 → 免稅（tax=0）。"""
+    cid = _create_customer(client, token)
+    r = client.post("/api/quotes", json={
+        "customer_id": cid, "quote_date": "2026-08-25", "expiry_date": "2026-09-25",
+        "project_name": "測試專案", "tax_rate": 0, "items": _make_items(qty=1, unit_price=1000),
+    }, headers=auth(token))
+    assert r.status_code == 200
+    qid = r.json()["id"]
+    q = client.get(f"/api/quotes/{qid}", headers=auth(token)).json()
+    assert q["tax"] == 0
+    assert q["total"] == q["pre_tax"]  # 無稅 → total == pre_tax
+
+
+# --- 明細查詢 ---
+
+def test_get_quote_detail(client, token):
+    """GET /api/quotes/{id} 回傳 items 陣列。"""
+    cid = _create_customer(client, token)
+    items = [
+        {"line_no": 1, "name": "項目A", "qty": 2, "unit": "式", "unit_price": 1000},
+        {"line_no": 2, "name": "項目B", "qty": 1, "unit": "式", "unit_price": 500},
+    ]
+    qid = client.post("/api/quotes", json={
+        "customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24",
+        "project_name": "測試專案", "items": items,
+    }, headers=auth(token)).json()["id"]
+    r = client.get(f"/api/quotes/{qid}", headers=auth(token))
+    assert r.status_code == 200
+    assert isinstance(r.json()["items"], list)
+    assert len(r.json()["items"]) == 2
