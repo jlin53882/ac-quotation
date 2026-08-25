@@ -103,7 +103,6 @@ function actionBtns(q) {
   if (q.status === 'draft') {
     btns.push('<button class="act-btn" onclick="showEditQuote(' + q.id + ')">✏️ 編輯</button>');
     btns.push('<button class="act-btn primary" onclick="sendQuote(' + q.id + ')">📤 發送</button>');
-    btns.push('<button class="act-btn" onclick="deleteQuote(' + q.id + ')">🗑 刪除</button>');
   } else if (q.status === 'sent') {
     btns.push('<button class="act-btn" style="color:#27ae60" onclick="acceptQuote(' + q.id + ')">✅ 接受</button>');
     btns.push('<button class="act-btn" style="color:#e74c3c" onclick="rejectQuote(' + q.id + ')">❌ 拒絕</button>');
@@ -111,6 +110,7 @@ function actionBtns(q) {
     btns.push('<button class="act-btn primary" onclick="convertQuote(' + q.id + ')">📋 轉訂單</button>');
   }
   btns.push('<button class="act-btn" onclick="copyQuote(' + q.id + ')">📄 複製</button>');
+  btns.push('<button class="act-btn" style="color:#e74c3c" onclick="deleteQuote(' + q.id + ')">🗑 刪除</button>');
   return btns.join(' ');
 }
 
@@ -553,7 +553,13 @@ function orderActionBtns(o) {
     if (o.status !== 'paid') btns.push('<button class="act-btn" onclick="changeOrderStatus(' + o.id + ',\'paid\')">💰 已付款</button>');
     btns.push('<button class="act-btn" style="color:#e74c3c" onclick="changeOrderStatus(' + o.id + ',\'cancelled\')">❌ 取消</button>');
   }
+  btns.push('<button class="act-btn" style="color:#e74c3c" onclick="deleteOrder(' + o.id + ')">🗑 刪除</button>');
   return btns.join(' ');
+}
+
+function deleteOrder(id) {
+  if (!confirm('確定刪除此訂單？')) return;
+  api('DELETE', '/api/orders/' + id).then(function() { loadOrders(); });
 }
 
 function changeOrderStatus(id, status) {

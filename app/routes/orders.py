@@ -141,5 +141,22 @@ def update_order_status(oid: int, req: OrderStatusUpdate, user: dict = Depends(a
         conn.close()
 
 
+@router.delete("/{oid}")
+def delete_order(oid: int, user: dict = Depends(authenticate)):
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT id FROM orders WHERE id=?", (oid,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="訂單不存在")
+        conn.execute("DELETE FROM order_items WHERE order_id=?", (oid,))
+        cur = conn.execute("DELETE FROM orders WHERE id=?", (oid,))
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="訂單不存在")
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
 def _order_status_label(s):
     return {"confirmed": "已確認", "delivered": "已交貨", "paid": "已付款", "cancelled": "已取消"}.get(s, s)

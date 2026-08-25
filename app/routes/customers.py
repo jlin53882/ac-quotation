@@ -99,14 +99,18 @@ def update_customer(cid: int, req: CustomerUpdate, user: dict = Depends(authenti
 def delete_customer(cid: int, user: dict = Depends(authenticate)):
     conn = get_db()
     try:
-        # 有關聯報價/訂單 → 409
-        q = conn.execute("SELECT COUNT(*) AS cnt FROM quotes WHERE customer_id=?", (cid,)).fetchone()
-        o = conn.execute("SELECT COUNT(*) AS cnt FROM orders WHERE customer_id=?", (cid,)).fetchone()
-        if q["cnt"] > 0 or o["cnt"] > 0:
-            raise HTTPException(
-                status_code=409,
-                detail=f"此客戶有 {q['cnt']} 張報價單、{o['cnt']} 張訂單，無法刪除",
-            )
+        row = conn.execute("SELECT id FROM customers WHERE id=? AND is_deleted=0", (cid,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="客戶不存在")
+        # 連鎖刪除：quote_items → quotes → order_items → orders → customers
+        quote_ids = [r["id"] for r in conn.execute("SELECT id FROM quotes WHERE customer_id=?", (cid,)).fetchall()]
+        for qid in quote_ids:
+            conn.execute("DELETE FROM quote_items WHERE quote_id=?", (qid,))
+        conn.execute("DELETE FROM quotes WHERE customer_id=?", (cid,))
+        order_ids = [r["id"] for r in conn.execute("SELECT id FROM orders WHERE customer_id=?", (cid,)).fetchall()]
+        for oid in order_ids:
+            conn.execute("DELETE FROM order_items WHERE order_id=?", (oid,))
+        conn.execute("DELETE FROM orders WHERE customer_id=?", (cid,))
         cur = conn.execute("UPDATE customers SET is_deleted=1 WHERE id=?", (cid,))
         conn.commit()
         if cur.rowcount == 0:

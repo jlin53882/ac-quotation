@@ -226,12 +226,12 @@ def update_quote(qid: int, req: QuoteUpdate, user: dict = Depends(authenticate))
 def delete_quote(qid: int, user: dict = Depends(authenticate)):
     conn = get_db()
     try:
-        row = conn.execute("SELECT status FROM quotes WHERE id=?", (qid,)).fetchone()
+        row = conn.execute("SELECT id FROM quotes WHERE id=?", (qid,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="報價單不存在")
-        if row["status"] != "draft":
-            raise HTTPException(status_code=409, detail="僅草稿可刪除")
+        # 連鎖刪除 quote_items + 取消關聯的訂單 quote_id
         conn.execute("DELETE FROM quote_items WHERE quote_id=?", (qid,))
+        conn.execute("UPDATE orders SET quote_id=NULL WHERE quote_id=?", (qid,))
         cur = conn.execute("DELETE FROM quotes WHERE id=?", (qid,))
         conn.commit()
         if cur.rowcount == 0:

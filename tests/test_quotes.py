@@ -136,12 +136,17 @@ def test_delete_quote_draft(client, token):
     assert r.status_code == 200
 
 
-def test_delete_quote_non_draft_409(client, token):
+def test_delete_quote_non_draft(client, token):
+    """任何狀態的報價單都可以刪除"""
     cid = _create_customer(client, token)
     qid = client.post("/api/quotes", json={"customer_id": cid, "quote_date": "2026-08-24", "expiry_date": "2026-09-24", "project_name": "測試專案", "items": _make_items()}, headers=auth(token)).json()["id"]
     client.post(f"/api/quotes/{qid}/send", headers=auth(token))  # → sent
     r = client.delete(f"/api/quotes/{qid}", headers=auth(token))
-    assert r.status_code == 409
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
+    # 確認真的刪了
+    r2 = client.get(f"/api/quotes/{qid}", headers=auth(token))
+    assert r2.status_code == 404
 
 
 # --- 狀態機 ---

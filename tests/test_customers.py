@@ -92,8 +92,8 @@ def test_get_customer_not_found(client, token):
     assert r.status_code == 404
 
 
-def test_delete_customer_with_quote_409(client, token):
-    """有關聯報價時刪除回 409。"""
+def test_delete_customer_with_quote(client, token):
+    """有關聯報價時刪除 → 連鎖刪除（不擋）。"""
     cid = client.post("/api/customers", json={"name": "有報價客戶"}, headers=auth(token)).json()["id"]
     # 手動插入一筆關聯（用 DB 直接寫）
     import sqlite3, app.config as cfg
@@ -102,7 +102,11 @@ def test_delete_customer_with_quote_409(client, token):
     conn.commit()
     conn.close()
     r = client.delete(f"/api/customers/{cid}", headers=auth(token))
-    assert r.status_code == 409
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
+    # 確認客戶被 soft-delete
+    r2 = client.get(f"/api/customers/{cid}", headers=auth(token))
+    assert r2.status_code == 404
 
 
 def test_unauthenticated(client):
