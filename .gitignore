@@ -11,3 +11,4 @@ exports/
 .herms/
 webhook.local.ps1
 .hermes/
+server.log
