@@ -52,7 +52,7 @@ $webhookUrl = "$PSScriptRoot\..\webhook.local.ps1"
 if (Test-Path $webhookUrl) {
     . $webhookUrl
     if ($env:DISCORD_WEBHOOK_URL) {
-        $body = @{ content = "🌐 **$ProjectName** 外網已上線`nhttps://$FunnelHost" } | ConvertTo-Json
+        $body = @{ content = "🌐 **$ProjectName** 外網已上線`nhttps://node.tail13203e.ts.net/quote" } | ConvertTo-Json
         try {
             Invoke-RestMethod -Uri $env:DISCORD_WEBHOOK_URL -Method Post -Body $body -ContentType "application/json"
             Write-Host "📱 Discord 已通知" -ForegroundColor Green
