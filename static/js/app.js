@@ -1,4 +1,4 @@
-/* app.js - sidebar + 報價列表 + 狀態流操作 */
+/* app.js - sidebar + 報價列表 + 狀態流操作 + 客戶/產品頁 */
 var currentTab = 'all';
 var ALL_QUOTES = [];
 
@@ -38,19 +38,17 @@ function buildSidebar() {
       currentTab = el.dataset.tab;
       buildSidebar();
       if (['all','draft','sent','accepted','rejected','expired'].indexOf(currentTab) >= 0) loadQuotes();
+      else if (currentTab === 'customers') loadCustomers();
+      else if (currentTab === 'products') loadProducts();
       else if (currentTab === 'orders') loadOrders();
       else if (currentTab === 'dashboard') loadDashboard();
       else if (currentTab === 'report') loadReport();
       else if (currentTab === 'settings') loadSettings();
-      else renderPlaceholder(currentTab);
     };
   });
 }
 
-function renderPlaceholder(id) {
-  var labels = {customers: '👥 客戶管理', products: '📦 產品/服務'};
-  document.getElementById('mainContent').innerHTML = '<div class="top-bar"><h2>' + (labels[id]||id) + '</h2></div><p style="color:#888;padding:20px;">功能即將上線</p>';
-}
+// ==================== 報價單 ====================
 
 function loadQuotes() {
   api('GET', '/api/quotes?status=' + currentTab).then(function(data) {
@@ -62,7 +60,11 @@ function loadQuotes() {
 function renderQuotesList() {
   var tabs = ['all','draft','sent','accepted','rejected','expired'];
   var tabLabels = {all:'所有',draft:'📝 草稿',sent:'📤 已發送',accepted:'✅ 已接受',rejected:'❌ 已拒絕',expired:'⏰ 已失效'};
-  var html = '<div class="top-bar"><h2>報價單管理</h2><button class="btn-new" onclick="showNewQuote()">＋ 新增報價單</button></div>';
+  var html = '<div class="top-bar"><h2>報價單管理</h2>';
+  html += '<div class="top-actions">';
+  html += '<button class="btn-new" onclick="showNewQuote()">＋ 新增報價單</button>';
+  html += '<button class="act-btn" onclick="exportQuotes()">📥 匯出 Excel</button>';
+  html += '</div></div>';
   // status tabs
   html += '<div class="status-tabs">';
   tabs.forEach(function(t) {
@@ -141,15 +143,219 @@ function deleteQuote(id) {
   if (!confirm('確定刪除此草稿？')) return;
   api('DELETE', '/api/quotes/' + id).then(function() { loadQuotes(); });
 }
-function showNewQuote() {
-  alert('新增報價單表單即將上線（Phase 3 前端）');
+
+// showNewQuote 由 quote-form.js 覆蓋定義（後載入）
+
+function exportQuotes() {
+  var token = localStorage.getItem('qte_token');
+  fetch('/api/export/quotes', {headers: {'Authorization': 'Bearer ' + token}})
+    .then(function(r) {
+      if (!r.ok) throw new Error('匯出失敗');
+      return r.blob();
+    })
+    .then(function(blob) {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = '報價單匯出.xlsx'; a.click();
+      URL.revokeObjectURL(url);
+    })
+    .catch(function(e) { alert('匯出失敗：' + e.message); });
 }
 
-// init
-buildSidebar();
-loadQuotes();
+// ==================== 客戶管理 ====================
 
-// --- 訂單頁 ---
+function loadCustomers() {
+  api('GET', '/api/customers').then(function(data) {
+    renderCustomersList(data);
+  });
+}
+
+function renderCustomersList(customers) {
+  var html = '<div class="top-bar"><h2>👥 客戶管理</h2><button class="btn-new" onclick="showNewCustomer()">＋ 新增客戶</button></div>';
+  if (customers.length === 0) {
+    html += '<p style="color:#888;padding:20px;">尚無客戶</p>';
+  } else {
+    html += '<div class="quote-table-wrap"><table class="quote-table"><thead><tr><th>客戶名稱</th><th>聯絡人</th><th>電話</th><th>Email</th><th>地址</th><th>操作</th></tr></thead><tbody>';
+    customers.forEach(function(c) {
+      html += '<tr>';
+      html += '<td><strong>' + esc(c.name) + '</strong></td>';
+      html += '<td>' + esc(c.contact || '-') + '</td>';
+      html += '<td>' + esc(c.phone || '-') + '</td>';
+      html += '<td>' + esc(c.email || '-') + '</td>';
+      html += '<td>' + esc(c.address || '-') + '</td>';
+      html += '<td><button class="act-btn" onclick="editCustomer(' + c.id + ')">✏️ 編輯</button> <button class="act-btn" style="color:#e74c3c" onclick="deleteCustomer(' + c.id + ')">🗑 刪除</button></td>';
+      html += '</tr>';
+    });
+    html += '</tbody></table></div>';
+  }
+  document.getElementById('mainContent').innerHTML = html;
+}
+
+function showNewCustomer() {
+  var html = '<div class="modal-overlay" id="custModal" onclick="if(event.target===this)closeCustModal()">';
+  html += '<div class="modal"><div class="modal-header"><h3>新增客戶</h3><span class="modal-close" onclick="closeCustModal()">✕</span></div>';
+  html += '<div class="modal-body">';
+  html += '<div class="q-grid">';
+  html += '<div class="q-field"><label>名稱 *</label><input id="c-name" required></div>';
+  html += '<div class="q-field"><label>聯絡人</label><input id="c-contact"></div>';
+  html += '<div class="q-field"><label>電話</label><input id="c-phone"></div>';
+  html += '<div class="q-field"><label>Email</label><input id="c-email"></div>';
+  html += '<div class="q-field"><label>地址</label><input id="c-address"></div>';
+  html += '</div></div>';
+  html += '<div class="modal-footer"><button class="act-btn" onclick="closeCustModal()">取消</button> <button class="btn-new" onclick="saveCustomer()">儲存</button></div>';
+  html += '</div></div>';
+  document.body.insertAdjacentHTML('beforeend', html);
+}
+
+function editCustomer(id) {
+  api('GET', '/api/customers/' + id).then(function(c) {
+    var html = '<div class="modal-overlay" id="custModal" onclick="if(event.target===this)closeCustModal()">';
+    html += '<div class="modal"><div class="modal-header"><h3>編輯客戶</h3><span class="modal-close" onclick="closeCustModal()">✕</span></div>';
+    html += '<div class="modal-body">';
+    html += '<input type="hidden" id="c-id" value="' + c.id + '">';
+    html += '<div class="q-grid">';
+    html += '<div class="q-field"><label>名稱 *</label><input id="c-name" value="' + esc(c.name) + '" required></div>';
+    html += '<div class="q-field"><label>聯絡人</label><input id="c-contact" value="' + esc(c.contact || '') + '"></div>';
+    html += '<div class="q-field"><label>電話</label><input id="c-phone" value="' + esc(c.phone || '') + '"></div>';
+    html += '<div class="q-field"><label>Email</label><input id="c-email" value="' + esc(c.email || '') + '"></div>';
+    html += '<div class="q-field"><label>地址</label><input id="c-address" value="' + esc(c.address || '') + '"></div>';
+    html += '</div></div>';
+    html += '<div class="modal-footer"><button class="act-btn" onclick="closeCustModal()">取消</button> <button class="btn-new" onclick="saveCustomer()">儲存</button></div>';
+    html += '</div></div>';
+    document.body.insertAdjacentHTML('beforeend', html);
+  });
+}
+
+function saveCustomer() {
+  var idEl = document.getElementById('c-id');
+  var data = {
+    name: document.getElementById('c-name').value.trim(),
+    contact: document.getElementById('c-contact').value.trim(),
+    phone: document.getElementById('c-phone').value.trim(),
+    email: document.getElementById('c-email').value.trim(),
+    address: document.getElementById('c-address').value.trim(),
+  };
+  if (!data.name) { alert('請填寫客戶名稱'); return; }
+  var p;
+  if (idEl) {
+    p = api('PATCH', '/api/customers/' + idEl.value, data);
+  } else {
+    p = api('POST', '/api/customers', data);
+  }
+  p.then(function() { closeCustModal(); loadCustomers(); })
+   .catch(function(e) { alert('儲存失敗：' + e.message); });
+}
+
+function deleteCustomer(id) {
+  if (!confirm('確定刪除此客戶？')) return;
+  api('DELETE', '/api/customers/' + id).then(function() { loadCustomers(); })
+    .catch(function(e) { alert('刪除失敗：' + (e.detail || e.message)); });
+}
+
+function closeCustModal() {
+  var m = document.getElementById('custModal');
+  if (m) m.remove();
+}
+
+// ==================== 產品/服務 ====================
+
+function loadProducts() {
+  api('GET', '/api/products_services').then(function(data) {
+    renderProductsList(data);
+  });
+}
+
+function renderProductsList(products) {
+  var html = '<div class="top-bar"><h2>📦 產品/服務</h2><button class="btn-new" onclick="showNewProduct()">＋ 新增產品</button></div>';
+  if (products.length === 0) {
+    html += '<p style="color:#888;padding:20px;">尚無產品</p>';
+  } else {
+    html += '<div class="quote-table-wrap"><table class="quote-table"><thead><tr><th>名稱</th><th>規格</th><th>單位</th><th>單價</th><th>分類</th><th>操作</th></tr></thead><tbody>';
+    products.forEach(function(p) {
+      html += '<tr>';
+      html += '<td><strong>' + esc(p.name) + '</strong></td>';
+      html += '<td>' + esc(p.spec || '-') + '</td>';
+      html += '<td>' + esc(p.unit || '-') + '</td>';
+      html += '<td>' + formatMoney(p.unit_price) + '</td>';
+      html += '<td>' + esc(p.category || '-') + '</td>';
+      html += '<td><button class="act-btn" onclick="editProduct(' + p.id + ')">✏️</button> <button class="act-btn" style="color:#e74c3c" onclick="deleteProduct(' + p.id + ')">🗑</button></td>';
+      html += '</tr>';
+    });
+    html += '</tbody></table></div>';
+  }
+  document.getElementById('mainContent').innerHTML = html;
+}
+
+function showNewProduct() {
+  var html = '<div class="modal-overlay" id="prodModal" onclick="if(event.target===this)closeProdModal()">';
+  html += '<div class="modal"><div class="modal-header"><h3>新增產品/服務</h3><span class="modal-close" onclick="closeProdModal()">✕</span></div>';
+  html += '<div class="modal-body">';
+  html += '<div class="q-grid">';
+  html += '<div class="q-field"><label>名稱 *</label><input id="p-name" required></div>';
+  html += '<div class="q-field"><label>規格</label><input id="p-spec"></div>';
+  html += '<div class="q-field"><label>單位</label><input id="p-unit" value="式"></div>';
+  html += '<div class="q-field"><label>單價</label><input id="p-price" type="number" value="0"></div>';
+  html += '<div class="q-field"><label>分類</label><input id="p-category"></div>';
+  html += '</div></div>';
+  html += '<div class="modal-footer"><button class="act-btn" onclick="closeProdModal()">取消</button> <button class="btn-new" onclick="saveProduct()">儲存</button></div>';
+  html += '</div></div>';
+  document.body.insertAdjacentHTML('beforeend', html);
+}
+
+function editProduct(id) {
+  api('GET', '/api/products_services').then(function(list) {
+    var p = list.find(function(x){return x.id===id;});
+    if (!p) return;
+    var html = '<div class="modal-overlay" id="prodModal" onclick="if(event.target===this)closeProdModal()">';
+    html += '<div class="modal"><div class="modal-header"><h3>編輯產品</h3><span class="modal-close" onclick="closeProdModal()">✕</span></div>';
+    html += '<div class="modal-body">';
+    html += '<input type="hidden" id="p-id" value="' + p.id + '">';
+    html += '<div class="q-grid">';
+    html += '<div class="q-field"><label>名稱 *</label><input id="p-name" value="' + esc(p.name) + '" required></div>';
+    html += '<div class="q-field"><label>規格</label><input id="p-spec" value="' + esc(p.spec || '') + '"></div>';
+    html += '<div class="q-field"><label>單位</label><input id="p-unit" value="' + esc(p.unit || '式') + '"></div>';
+    html += '<div class="q-field"><label>單價</label><input id="p-price" type="number" value="' + (p.unit_price||0) + '"></div>';
+    html += '<div class="q-field"><label>分類</label><input id="p-category" value="' + esc(p.category || '') + '"></div>';
+    html += '</div></div>';
+    html += '<div class="modal-footer"><button class="act-btn" onclick="closeProdModal()">取消</button> <button class="btn-new" onclick="saveProduct()">儲存</button></div>';
+    html += '</div></div>';
+    document.body.insertAdjacentHTML('beforeend', html);
+  });
+}
+
+function saveProduct() {
+  var idEl = document.getElementById('p-id');
+  var data = {
+    name: document.getElementById('p-name').value.trim(),
+    spec: document.getElementById('p-spec').value.trim(),
+    unit: document.getElementById('p-unit').value.trim() || '式',
+    unit_price: parseFloat(document.getElementById('p-price').value) || 0,
+    category: document.getElementById('p-category').value.trim(),
+  };
+  if (!data.name) { alert('請填寫產品名稱'); return; }
+  var p;
+  if (idEl) {
+    p = api('PATCH', '/api/products_services/' + idEl.value, data);
+  } else {
+    p = api('POST', '/api/products_services', data);
+  }
+  p.then(function() { closeProdModal(); loadProducts(); })
+   .catch(function(e) { alert('儲存失敗：' + e.message); });
+}
+
+function deleteProduct(id) {
+  if (!confirm('確定刪除此產品？')) return;
+  api('DELETE', '/api/products_services/' + id).then(function() { loadProducts(); })
+    .catch(function(e) { alert('刪除失敗：' + (e.detail || e.message)); });
+}
+
+function closeProdModal() {
+  var m = document.getElementById('prodModal');
+  if (m) m.remove();
+}
+
+// ==================== 訂單頁 ====================
+
 function loadOrders() {
   api('GET', '/api/orders').then(function(data) { renderOrdersList(data); });
 }
@@ -195,3 +401,7 @@ function changeOrderStatus(id, status) {
   if (!confirm('確定變更訂單狀態為「' + orderStatusLabel(status) + '」？')) return;
   api('POST', '/api/orders/' + id + '/status', {status: status}).then(function() { loadOrders(); });
 }
+
+// init
+buildSidebar();
+loadQuotes();
