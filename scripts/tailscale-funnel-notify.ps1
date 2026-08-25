@@ -1,4 +1,4 @@
-# tailscale-funnel-notify.ps1
+﻿# tailscale-funnel-notify.ps1
 # Tailscale Funnel 固定網址啟動 + Discord 推播
 # 用法：在 ac-quotation 專案根目錄執行
 
@@ -50,7 +50,7 @@ Write-Host "`n完成。關閉此視窗不影響服務。"
 # 4. Discord 通知（若有 webhook URL）
 $webhookUrl = "$PSScriptRoot\..\webhook.local.ps1"
 if (Test-Path $webhookUrl) {
-    . $webhookUrl  # 載入 webhook URL
+    . $webhookUrl
     if ($env:DISCORD_WEBHOOK_URL) {
         $body = @{ content = "🌐 **$ProjectName** 外網已上線`nhttps://$FunnelHost" } | ConvertTo-Json
         try {
