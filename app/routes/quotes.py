@@ -32,6 +32,7 @@ class QuoteCreate(BaseModel):
     expiry_date: str
     project_name: str  # 必填（移除預設值）
     address: str = ""   # 新增：專案地址
+    tax_rate: float = -1  # -1=用設定值, >=0=覆蓋
     discount_amount: float = 0
     discount_pct: float = 0
     remark: str = ""
@@ -92,7 +93,7 @@ def create_quote(req: QuoteCreate, user: dict = Depends(authenticate)):
         # 空明細檢查
         if not req.items:
             raise HTTPException(status_code=400, detail="至少需要一個明細項目")
-        tax_rate = _get_tax_rate(conn)
+        tax_rate = req.tax_rate if req.tax_rate >= 0 else _get_tax_rate(conn)
         # 先 INSERT 取得 id
         cur = conn.execute(
             """INSERT INTO quotes (quote_no, customer_id, quote_date, expiry_date, project_name,

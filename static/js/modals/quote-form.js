@@ -3,6 +3,7 @@ var FORM_CUSTOMERS = [];
 var FORM_PRODUCTS = [];
 var FORM_ITEMS = [];  // [{line_no,name,spec,qty,unit,unit_price,discount_pct,subtotal}]
 var FORM_TAX_RATE = 0.05;
+var FORM_TAX_ON = true;  // 含稅開關：true=加稅, false=不含稅
 var FORM_EDIT_ID = null;
 
 function showNewQuote() {
@@ -110,8 +111,10 @@ function renderQuoteForm(isEdit, q) {
   html += '<div class="summary-row"><label>小計</label><span id="sum-subtotal">$0</span></div>';
   html += '<div class="summary-row"><label>折扣</label><span id="sum-discount">-$0</span></div>';
   html += '<div class="summary-row"><label>未稅</label><span id="sum-preTax">$0</span></div>';
-  html += '<div class="summary-row"><label>稅金 5%</label><span id="sum-tax">$0</span></div>';
+  html += '<div id="tax-row" class="summary-row"><label>稅金 5%</label><span id="sum-tax">$0</span></div>';
   html += '<div class="summary-row total"><label>總計</label><span id="sum-total">$0</span></div>';
+  // 含稅開關
+  html += '<div style="margin-top:10px;text-align:center"><button id="tax-toggle" class="act-btn" onclick="toggleTax()" style="width:100%;padding:6px;font-size:12px">🏷️ 含稅 5%：ON</button></div>';
   html += '<div id="sum-donut" style="text-align:center;margin-top:12px"></div>';
   html += '</div>';
 
@@ -254,14 +257,24 @@ function recalcSummary() {
   FORM_ITEMS.forEach(function(item) { subtotal += item.subtotal; });
   subtotal = Math.round(subtotal*100)/100;
   var afterTax = subtotal;
-  var tax = Math.round(afterTax * FORM_TAX_RATE * 100)/100;
+  var tax = FORM_TAX_ON ? Math.round(afterTax * FORM_TAX_RATE * 100)/100 : 0;
   var total = Math.round((afterTax + tax)*100)/100;
   document.getElementById('sum-subtotal').textContent = '$' + subtotal.toLocaleString();
   document.getElementById('sum-discount').textContent = '-$0';
   document.getElementById('sum-preTax').textContent = '$' + afterTax.toLocaleString();
   document.getElementById('sum-tax').textContent = '$' + tax.toLocaleString();
   document.getElementById('sum-total').textContent = '$' + total.toLocaleString();
+  // 含稅開關 UI
+  var taxRow = document.getElementById('tax-row');
+  var toggleBtn = document.getElementById('tax-toggle');
+  if (taxRow) taxRow.style.display = FORM_TAX_ON ? '' : 'none';
+  if (toggleBtn) toggleBtn.textContent = FORM_TAX_ON ? '🏷️ 含稅 5%：ON' : '🏷️ 含稅：OFF（不含稅）';
   renderDonut(subtotal, tax);
+}
+
+function toggleTax() {
+  FORM_TAX_ON = !FORM_TAX_ON;
+  recalcSummary();
 }
 
 function renderDonut(sub, tax) {
@@ -309,10 +322,12 @@ function _gatherForm() {
     _contact: contact,
     _phone: phone,
     _email: document.getElementById('q-email').value.trim(),
+    _address: document.getElementById('q-address').value.trim(),
     quote_date: date,
     expiry_date: expiry,
     project_name: projectName,
     address: document.getElementById('q-address').value.trim(),
+    tax_rate: FORM_TAX_ON ? -1 : 0,  // OFF=0%稅, ON=-1(用設定值)
     remark: document.getElementById('q-remark').value,
     items: validItems.map(function(item,i){
       return {line_no:i+1,name:item.name,spec:item.spec,qty:item.qty,unit:item.unit,unit_price:item.unit_price,discount_pct:item.discount_pct};
@@ -329,17 +344,18 @@ function _submitQuote(data, method, url, onSuccess) {
       contact: data._contact,
       phone: data._phone,
       email: data._email,
+      address: data._address || '',
     }).then(function(result) {
       data.customer_id = result.id;
       delete data._customerName; delete data._isNewCustomer;
-      delete data._contact; delete data._phone; delete data._email;
+      delete data._contact; delete data._phone; delete data._email; delete data._address;
       return api(method, url, data);
     });
   } else {
     var matched = FORM_CUSTOMERS.find(function(x){return x.name === data._customerName;});
     data.customer_id = matched.id;
     delete data._customerName; delete data._isNewCustomer;
-    delete data._contact; delete data._phone; delete data._email;
+    delete data._contact; delete data._phone; delete data._email; delete data._address;
     promise = api(method, url, data);
   }
   return promise.then(onSuccess).catch(function(e) { alert('儲存失敗：' + e.message); });
