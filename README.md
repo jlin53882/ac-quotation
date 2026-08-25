@@ -21,7 +21,7 @@ env -u PYTHONPATH .venv/Scripts/python.exe -m pytest tests/ -v
 ## 外網
 
 ```bash
-外網啟動.bat  # Tailscale Funnel → https://node.tail13203e.ts.net/quote
+外網啟動.bat  # Tailscale Funnel → https://node.tail13203e.ts.net:8443
 ```
 
 ### Discord 通知設定（選用）
