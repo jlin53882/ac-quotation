@@ -22,7 +22,7 @@ REM 2. 啟動 Tailscale Funnel + Discord 通知（網址固定：quote.tail13203
 echo [1/2] 本機伺服器確認在跑 ✓
 echo [2/2] 確認 Tailscale Funnel（固定網址）中，網址會自動推播到 Discord...
 echo.
-echo   📱 固定網址：https://quote.tail13203e.ts.net
+echo   📱 固定網址：https://node.tail13203e.ts.net/quote
 echo   （網址固定不變，重啟外網不需重新登入）
 echo.
 
