@@ -14,21 +14,26 @@ async def cache_control_middleware(request, call_next):
     if path in ("/", "/login.html"):
         response.headers["Cache-Control"] = "no-cache, must-revalidate"
     elif path.startswith("/static/"):
-        response.headers["Cache-Control"] = "public, max-age=3600"
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 
 async def csrf_origin_middleware(request, call_next):
-    """CSRF Origin 檢查（write 端點）。"""
+    """CSRF：寫入請求的 Origin/Referer 主機必須與 Host 完全相同；
+    以 cookie 認證（沒有 Authorization 標頭）的寫入若兩者都沒有 → 拒絕。"""
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        from urllib.parse import urlsplit
+        from fastapi.responses import JSONResponse
+        host = request.headers.get("host", "")
         origin = request.headers.get("origin", "")
         referer = request.headers.get("referer", "")
-        host = request.headers.get("host", "")
-        # Origin 存在但不含 host → 擋；或 Referer 存在但不含 host → 擋
-        origin_bad = origin and host not in origin
-        referer_bad = referer and host not in referer
-        if origin_bad or referer_bad:
-            from fastapi.responses import JSONResponse
+        src = origin or referer
+        bad = False
+        if src:
+            bad = urlsplit(src).netloc != host
+        elif request.cookies.get("sid") and not request.headers.get("authorization"):
+            bad = True
+        if bad:
             return JSONResponse(status_code=403, content={"detail": "CSRF origin mismatch"})
     return await call_next(request)
 

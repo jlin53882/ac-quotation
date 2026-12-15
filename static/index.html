@@ -1,33 +1,23 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>空調報價系統</title>
-<link rel="stylesheet" href="/static/css/style.core.css">
-<link rel="stylesheet" href="/static/css/style.quote.css">
-<link rel="stylesheet" href="/static/css/modal.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>空調客戶維護暨報價系統</title>
+<link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body>
+<div id="weak" class="banner bad hidden" style="margin:0;border-radius:0">您仍在使用預設密碼，請立即修改。<a id="weakgo" style="cursor:pointer">修改密碼</a></div>
 <div id="app">
-  <header class="topbar">
-    <h1>📊 空調報價系統</h1>
-    <div class="top-actions">
-      <span id="userDisplay"></span>
-      <button onclick="doLogout()">🚪 登出</button>
-    </div>
-  </header>
-  <div class="layout">
-    <nav class="sidebar" id="sidebar"></nav>
-    <main id="mainContent" class="content"></main>
-  </div>
+  <aside id="side">
+    <div class="brand" id="brand">空調客戶維護<small>報價 · 案件 · 設備 · 收款</small></div>
+    <button class="newq w" id="newq">＋ 新增案件報價</button>
+    <nav id="nav"></nav>
+    <div class="user"><b id="uname"></b><span id="urole"></span> · <a id="logout">登出</a> · <a id="chpw">改密碼</a></div>
+  </aside>
+  <main id="main"><div class="spin">載入中…</div></main>
 </div>
-<script src="/static/js/utils.js"></script>
-<script src="/static/js/api.js"></script>
-<script src="/static/js/auth.js"></script>
-<script src="/static/js/app.js"></script>
-<script src="/static/js/render/dashboard.js"></script>
-<script src="/static/js/settings.js"></script>
-<script src="/static/js/modals/quote-form.js"></script>
+<div id="toasts"></div>
+<script type="module" src="/static/js/app.js"></script>
 </body>
 </html>

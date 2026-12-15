@@ -1,77 +1,73 @@
 # -*- coding: utf-8 -*-
-"""
-認證服務
-========
-登入/登出/require_login/authenticate 兩層保護
-"""
-import hashlib
+"""認證服務：登入（含失敗鎖定、舊雜湊升級）、登出、session 驗證、改密碼。"""
 import secrets
 import time
 from datetime import datetime, timedelta
 
-from app.database import get_db
+from app.database import get_db, tx
+from app.security import hash_password, is_legacy_hash, verify_password
 
 SESSION_HOURS = 24
+DEFAULT_PW = "admin123"
+MAX_FAILS = 5
+LOCK_SECONDS = 15 * 60
+_fails: dict = {}  # username -> (count, first_fail_ts)；單機服務，記憶體即可
+
+
+def _locked(username: str) -> bool:
+    n, ts = _fails.get(username, (0, 0))
+    if n >= MAX_FAILS and time.time() - ts < LOCK_SECONDS:
+        return True
+    if n and time.time() - ts >= LOCK_SECONDS:
+        _fails.pop(username, None)
+    return False
 
 
 def login(username: str, password: str) -> dict:
-    """驗證帳號密碼，回傳 session token。"""
-    conn = get_db()
-    try:
-        pw_hash = hashlib.sha256(password.encode()).hexdigest()
+    if _locked(username):
+        return {"ok": False, "error": "登入失敗次數過多，請 15 分鐘後再試", "locked": True}
+    with tx() as conn:
         row = conn.execute(
-            "SELECT id, username, display_name, role FROM users WHERE username=? AND password_hash=?",
-            (username, pw_hash),
+            "SELECT id,username,display_name,role,password_hash,must_change_pw FROM users WHERE username=?", (username,)
         ).fetchone()
-        if not row:
+        if not row or not verify_password(password, row["password_hash"]):
+            n, ts = _fails.get(username, (0, time.time()))
+            _fails[username] = (n + 1, ts if n else time.time())
             return {"ok": False, "error": "帳號或密碼錯誤"}
+        _fails.pop(username, None)
+        if password == DEFAULT_PW:
+            conn.execute("UPDATE users SET must_change_pw=1 WHERE id=?", (row["id"],))
+        if is_legacy_hash(row["password_hash"]):
+            conn.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(password), row["id"]))
         token = secrets.token_hex(32)
         expires = (datetime.now() + timedelta(hours=SESSION_HOURS)).isoformat()
-        conn.execute(
-            "INSERT INTO sessions (user_id, token, expires_at) VALUES (?, ?, ?)",
-            (row["id"], token, expires),
-        )
-        conn.commit()
-        return {
-            "ok": True,
-            "token": token,
-            "user": dict(row),
-        }
-    finally:
-        conn.close()
+        conn.execute("INSERT INTO sessions (user_id, token, expires_at) VALUES (?, ?, ?)", (row["id"], token, expires))
+        user = {k: row[k] for k in ("id", "username", "display_name", "role")}
+        user["must_change_pw"] = int(password == DEFAULT_PW or bool(row["must_change_pw"]))
+        return {"ok": True, "token": token, "user": user, "weak_password": password == DEFAULT_PW}
 
 
 def logout(token: str):
-    """移除 session。"""
-    conn = get_db()
-    try:
+    if not token:
+        return
+    with tx() as conn:
         conn.execute("DELETE FROM sessions WHERE token=?", (token,))
-        conn.commit()
-    finally:
-        conn.close()
 
 
 def cleanup_expired():
-    """清理過期 session。"""
-    conn = get_db()
-    try:
-        conn.execute("DELETE FROM sessions WHERE expires_at < datetime('now')")
-        conn.commit()
-    finally:
-        conn.close()
+    with tx() as conn:
+        conn.execute("DELETE FROM sessions WHERE expires_at < ?", (datetime.now().isoformat(),))
 
 
-def require_login(token: str) -> dict:
-    """驗證 token，回傳 user dict；無效則回傳 None。"""
+def require_login(token: str):
     if not token:
         return None
     conn = get_db()
     try:
         row = conn.execute(
-            """SELECT u.id, u.username, u.display_name, u.role
-               FROM sessions s JOIN users u ON s.user_id=u.id
-               WHERE s.token=? AND s.expires_at > datetime('now')""",
-            (token,),
+            """SELECT u.id, u.username, u.display_name, u.role, u.must_change_pw FROM sessions s JOIN users u ON s.user_id=u.id
+               WHERE s.token=? AND s.expires_at > ?""",
+            (token, datetime.now().isoformat()),
         ).fetchone()
         return dict(row) if row else None
     finally:
@@ -79,20 +75,14 @@ def require_login(token: str) -> dict:
 
 
 def change_password(user_id: int, old_pw: str, new_pw: str) -> dict:
-    """個人改密碼。"""
-    conn = get_db()
-    try:
-        old_hash = hashlib.sha256(old_pw.encode()).hexdigest()
-        row = conn.execute(
-            "SELECT id FROM users WHERE id=? AND password_hash=?",
-            (user_id, old_hash),
-        ).fetchone()
-        if not row:
+    if len(new_pw) < 8:
+        return {"ok": False, "error": "新密碼至少 8 碼"}
+    if new_pw == DEFAULT_PW:
+        return {"ok": False, "error": "新密碼不能是預設密碼"}
+    with tx() as conn:
+        row = conn.execute("SELECT password_hash FROM users WHERE id=?", (user_id,)).fetchone()
+        if not row or not verify_password(old_pw, row["password_hash"]):
             return {"ok": False, "error": "舊密碼錯誤"}
-        new_hash = hashlib.sha256(new_pw.encode()).hexdigest()
-        conn.execute("UPDATE users SET password_hash=? WHERE id=?", (new_hash, user_id))
-        conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))  # 改密碼後踢出所有登入
-        conn.commit()
+        conn.execute("UPDATE users SET password_hash=?, must_change_pw=0 WHERE id=?", (hash_password(new_pw), user_id))
+        conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
         return {"ok": True}
-    finally:
-        conn.close()

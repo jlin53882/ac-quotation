@@ -1,0 +1,208 @@
+import { ApiError, download, get, patch, post, uuid } from '../api.js';
+import { chip, confirmBox, dialog, dt, empty, fail, field, h, inp, money, num, sel, stageChip, STAGE, todayStr, toast, val, vChip, woChip, day } from '../ui.js';
+import { photoGrid, uploadDialog } from '../photos.js';
+
+const STEPS = [['quoting', '報價'], ['awaiting', '客戶回覆'], ['to_schedule', '排程'], ['in_progress', '施工'], ['awaiting_payment', '收款'], ['closed', '結案']];
+const ORDER = ['quoting', 'awaiting', 'rejected', 'to_schedule', 'scheduled', 'in_progress', 'awaiting_payment', 'ready_to_close', 'closed'];
+const stepIdx = (k) => ({ quoting: 0, awaiting: 1, rejected: 1, to_schedule: 2, scheduled: 2, in_progress: 3, awaiting_payment: 4, ready_to_close: 4, closed: 5, cancelled: -1 }[k]);
+
+export default async function (root, ctx) {
+  const id = Number(ctx.params[0]);
+  const settings = await get('/api/settings');
+  const cats = settings.photo_categories.split(',').filter(Boolean);
+  const box = h('div');
+  root.append(box);
+  const reload = async () => { const k = await get('/api/cases/' + id); if (ctx.alive()) draw(k); };
+
+  function draw(k) {
+    const open = k.status === 'open';
+    const si = stepIdx(k.stage.key);
+    const base = k.quotes.find(q => q.kind === 'base');
+    const baseAccepted = base && base.versions.some(v => v.state === 'accepted');
+    box.replaceChildren(
+      h('div.topbar', h('div', h('div.crumbs', h('a', { href: '#/cases' }, '案件與報價'), ' › ', k.case_no),
+        h('h1', k.title || '（未命名案件）', ' ', stageChip(k.stage), k.service_type ? chip(' ' + k.service_type, 'info') : null)), h('div.grow'),
+        open ? h('button.btn.w', { onclick: () => editCase(k) }, '編輯案件') : h('button.btn.w', { onclick: async () => { try { await post(`/api/cases/${id}/reopen`); reload(); } catch (e) { fail(e); } } }, '重新開啟'),
+        open && k.stage.key === 'ready_to_close' ? h('button.btn.pri.w', { onclick: () => closeCase(k) }, '結案') : null,
+        open && !['ready_to_close'].includes(k.stage.key) ? h('button.btn.w', { onclick: () => closeCase(k) }, '結案…') : null,
+        open ? h('button.btn.danger.w', { onclick: () => cancelCase(k) }, '取消案件') : null),
+      h('div.steps', STEPS.map(([key, t], i) => h('span.s' + (si === i ? '.now' : si > i ? '.done' : ''), (si > i ? '✓ ' : '') + t))),
+      k.stage.key === 'cancelled' ? h('div.banner.bad', '此案件已取消。原因：' + (k.cancel_reason || '—')) : null,
+      nextHint(k),
+      h('div.grid2',
+        h('div.card', h('header', h('h2', '客戶與地點')), h('dl.kv', h('dt', '客戶'), h('dd', h('a', { href: '#/customers/' + k.customer.id }, k.customer.name)),
+          h('dt', '電話'), h('dd', k.customer.phone || '—'), h('dt', '地址'), h('dd', h('a', { href: '#/equipment/' + k.address.id }, k.address.address)),
+          h('dt', '備註'), h('dd', k.address.access_note || '—'))),
+        h('div.card', h('header', h('h2', '需求說明')), h('p', { style: 'white-space:pre-wrap;margin:0' }, k.description || '—'), k.internal_note ? h('p.muted.small', '內部：' + k.internal_note) : null)),
+      quotesSection(k, open, base, baseAccepted), workSection(k, open), paySection(k, open), photoSection(k, open),
+      timelineCard(k));
+    const dv = ctx.query.get('deliver');
+    if (dv) { ctx.query.delete('deliver'); history.replaceState(null, '', '#/cases/' + id); deliverDialog(Number(dv)); }
+  }
+
+  function nextHint(k) {
+    const m = { quoting: '下一步：完成報價內容並發出給客戶。', awaiting: '下一步：客戶回覆後，到報價旁記錄「客戶接受 / 拒絕」。口頭同意也可以記，要註明管道。',
+      to_schedule: '客戶已接受。下一步：建立工單並排程。', awaiting_payment: '施工完成。下一步：確認收款，收齊後即可結案。', ready_to_close: '已收齊款項，可以結案。', rejected: '客戶已拒絕。可建立新版本重新報價，或取消案件。' }[k.stage.key];
+    return m && k.status === 'open' ? h('div.banner.info', m) : null;
+  }
+  const FIELD = { service_type: '服務類型', title: '案件名稱', description: '說明', internal_note: '內部備註', address_id: '服務地址', customer_id: '客戶', name: '名稱', phone: '電話', mobile: '手機', email: '電子郵件', address: '地址', note: '備註', contact: '聯絡人', tax_id: '統編', brand: '品牌', model: '型號', location: '位置', status: '狀態' };
+  const detailText = (t) => t.action === 'update' ? String(t.detail || '').split(',').map(f => FIELD[f] || f).join('、') : t.detail;
+  function timelineCard(k) {
+    const open = { v: false };
+    const body = h('div', { style: 'max-height:320px;overflow:auto;display:none' }, k.timeline.length ? h('table.t', h('tbody', k.timeline.map(t => h('tr', h('td.nowrap.muted.small', dt(t.at)), h('td.nowrap', ACT[t.action] || t.action), h('td.muted.small', detailText(t)))))) : empty('尚無紀錄'));
+    const btn = h('button.btn.sm.ghost', { onclick: () => { open.v = !open.v; body.style.display = open.v ? '' : 'none'; btn.textContent = open.v ? '收合' : '展開'; } }, '展開');
+    return h('div.card', h('header', h('h2', `歷程（${k.timeline.length}）`), btn), body);
+  }
+  const ACT = { create: '建立案件', quote_create: '建立報價', quote_issue: '發出報價', quote_withdraw: '撤回報價', quote_new_version: '建立新版本', quote_save: '儲存報價', decision_accept: '客戶接受', decision_reject: '客戶拒絕', decision_revoke: '撤銷決定', workorder_create: '建立工單', workorder_update: '修改工單', workorder_in_progress: '開工', workorder_done: '完工', workorder_cancelled: '取消工單', payment_deposit: '收訂金', payment_final: '收尾款', payment_refund: '退款', payment_void: '作廢收款', close: '結案', cancel: '取消案件', reopen: '重新開啟', update: '修改案件', report_save: '儲存完工報告', quote_delete_draft: '刪除草稿' };
+
+  // ---------- 報價 ----------
+  function quotesSection(k, open, base, baseAccepted) {
+    const sec = h('div.card', h('header', h('h2', '報價'),
+      open && !base ? h('button.btn.pri.w', { onclick: async () => { try { const q = await post(`/api/cases/${id}/quotes`, { lines: [] }, { idem: uuid() }); location.hash = '#/quote/' + q.version_id; } catch (e) { fail(e); } } }, '＋ 建立報價') : null,
+      open && baseAccepted ? h('button.btn.w', { onclick: () => addendumDialog(k) }, '＋ 追加報價（客戶接受後新增項目）') : null));
+    if (!k.quotes.length) sec.append(empty('尚未建立報價'));
+    k.quotes.forEach(q => {
+      sec.append(h('div', { style: 'margin-bottom:14px' }, h('div.row', h('h3', q.quote_no), q.kind === 'addendum' ? chip('追加單：' + q.reason, 'info') : chip('主報價', 'mute')),
+        q.versions.slice().reverse().map(v => versionBlock(k, q, v, open))));
+    });
+    return sec;
+  }
+  function versionBlock(k, q, v, open) {
+    const t = v.totals, last = q.versions[q.versions.length - 1].id === v.id;
+    const dec = v.decision;
+    const body = h('div.card', { style: 'margin:8px 0;background:#fcfdfe' },
+      h('div.row', h('b', 'v' + v.version_no), vChip(v.state), v.issued_at ? h('span.muted.small', '發出 ' + dt(v.issued_at)) : null, v.valid_until ? h('span.muted.small', '有效至 ' + v.valid_until) : null,
+        h('div.grow', { style: 'flex:1' }), h('b.mono', money(v.status === 'draft' ? t.total : v.total_cached ?? t.total))),
+      dec ? h('div.small', { style: 'margin:6px 0' }, dec.kind === 'accept' ? '✓ 客戶接受' : '✗ 客戶拒絕', dec.verbal ? '（口頭）' : '', ' ・', dec.channel || '—', ' ・發生於 ', dt(dec.occurred_at), dec.reason ? ' ・' + dec.reason : '', h('span.muted', '（記錄於 ' + dt(dec.recorded_at) + '）')) : null,
+      h('details', h('summary.small.muted', { style: 'cursor:pointer' }, `明細 ${v.lines.length} 項`),
+        h('table.t', h('thead', h('tr', ['項目', '數量', '單價', '金額', '設備'].map((x, i) => h('th' + (i >= 1 && i <= 3 ? '.num' : ''), x)))),
+          h('tbody', v.lines.map(l => h('tr', h('td', l.name, l.state_reason ? h('div.small.muted', l.state_reason) : null), h('td.num', l.qty + ' ' + l.unit),
+            h('td.num', l.unit_price == null ? '—' : num(l.unit_price)), h('td.num', l.price_state === 'free' ? '免費' : l.price_state === 'included' ? '已包含' : l.amount == null ? '待估價' : num(l.amount)),
+            h('td.small.muted', (l.unit_ids || []).length ? l.unit_ids.length + ' 台' : ''))))),
+        h('div.small.muted', `小計 ${money(t.subtotal)} ・ 稅 ${money(t.tax)} ・ 總計 ${money(t.total)}（${{ exclusive: '未稅', inclusive: '含稅', exempt: '免稅' }[v.tax_mode]}）`)),
+      h('div.row.w', { style: 'margin-top:8px' }, versionActions(k, q, v, last, open)));
+    return body;
+  }
+  function versionActions(k, q, v, last, open) {
+    const a = [];
+    const B = (label, fn, cls = '') => h('button.btn.sm' + (cls ? '.' + cls : ''), { onclick: () => fn().catch(fail) }, label);
+    if (!open) return a;
+    if (v.status === 'draft') a.push(h('a.btn.sm.pri', { href: '#/quote/' + v.id }, '繼續編輯'));
+    else {
+      a.push(h('a.btn.sm', { href: '#/print/quote/' + v.id, target: '_blank' }, '預覽 / 列印'));
+      a.push(B('下載 Excel', () => download(`/api/quote-versions/${v.id}/excel`, `${q.quote_no}-v${v.version_no}.xlsx`)));
+      if (v.state === 'issued' || v.state === 'expired') {
+        a.push(B('記錄已交付', async () => deliverDialog(v.id)));
+        a.push(B('客戶接受', async () => decisionDialog(v, 'accept'), 'pri'));
+        a.push(B('客戶拒絕', async () => decisionDialog(v, 'reject')));
+        a.push(B('撤回', async () => { const r = await promptReason('撤回報價', '客戶會以為這份報價已作廢。原因：'); if (r != null) { await post(`/api/quote-versions/${v.id}/withdraw`, { reason: r }); reload(); } }));
+      }
+      if (v.decision) a.push(B('撤銷決定', async () => { const r = await promptReason('撤銷客戶決定', '請說明原因（會留下紀錄）：', true); if (r) { await post(`/api/decisions/${v.decision.id}/revoke`, { reason: r }); reload(); } }));
+    }
+    if (last && v.status !== 'draft' && !(v.decision && v.decision.kind === 'accept')) a.push(B('建立新版本', async () => { const r = await post(`/api/quotes/${q.id}/new-version`); location.hash = '#/quote/' + r.version_id; }));
+    return a;
+  }
+  const promptReason = (title, label, required = false) => new Promise((res) => {
+    const t = h('textarea', { placeholder: required ? '必填' : '選填' }); let out = null;
+    dialog({ title, body: h('div', field(label, t, required)), actions: [{ label: '取消', onclick() { } }, { label: '確定', kind: 'pri', onclick() { if (required && !t.value.trim()) { toast('請填寫原因', 'err'); return false; } out = t.value.trim(); } }], onclose: () => res(out) });
+  });
+  function deliverDialog(vid) {
+    const m = sel('method', ['LINE', 'Email', '當面遞交', '列印郵寄', '其他'], 'LINE'); const n = h('input', { placeholder: '備註（選填）' });
+    dialog({ title: '記錄報價已交付客戶', body: h('div', h('p.muted', '實際傳送請用「預覽 / 列印」存成 PDF 後自行寄出；這裡只記錄交付方式與時間。'), field('交付方式', m), field('備註', n)),
+      actions: [{ label: '略過', onclick() { } }, { label: '記錄', kind: 'pri', async onclick() { await post(`/api/quote-versions/${vid}/deliveries`, { method: m.value, note: n.value }); toast('已記錄', 'ok'); reload(); } }] });
+  }
+  function decisionDialog(v, kind) {
+    const when = inp('occurred_at', todayStr(), { type: 'date', max: todayStr() }); const ch = sel('channel', ['', '電話', 'LINE', '現場口頭', 'Email', '簽回報價單'], kind === 'accept' ? '電話' : '');
+    const verbal = h('input', { type: 'checkbox', checked: false, style: 'width:auto' }); const why = h('textarea', { placeholder: kind === 'reject' ? '必填：客戶為什麼拒絕？（價格 / 時間 / 找別家…）' : '選填' });
+    const key = uuid();
+    dialog({ title: kind === 'accept' ? '記錄客戶接受' : '記錄客戶拒絕', body: h('div',
+      h('div.banner.info', kind === 'accept' ? '接受後這份報價就是應收款依據，內容不可再改。' : '記錄拒絕後，可以建立新版本重新報價。'),
+      field('客戶是哪一天決定的', when), field('管道', ch), kind === 'accept' ? h('label.row', verbal, '口頭同意（沒有書面）') : null, field('備註 / 原因', why, kind === 'reject')),
+      actions: [{ label: '取消', onclick() { } }, { label: '確定記錄', kind: 'pri', async onclick() {
+        if (kind === 'reject' && !why.value.trim()) { toast('請填寫拒絕原因', 'err'); return false; }
+        await post(`/api/quote-versions/${v.id}/decisions`, { kind, occurred_at: when.value, channel: ch.value, verbal: verbal.checked, reason: why.value }, { idem: key });
+        toast('已記錄', 'ok'); reload();
+      } }] });
+  }
+  function addendumDialog(k) {
+    const why = h('input', { placeholder: '例：拆開後發現管線老化，需更換' });
+    dialog({ title: '追加報價', body: h('div', h('div.banner.info', '主報價已被客戶接受，不能再改。新增的項目請開追加單，客戶接受後才會加入應收。'), field('追加原因', why, true)),
+      actions: [{ label: '取消', onclick() { } }, { label: '建立', kind: 'pri', async onclick() { if (!why.value.trim()) { toast('請填寫原因', 'err'); return false; }
+        const q = await post(`/api/cases/${id}/quotes`, { kind: 'addendum', reason: why.value, lines: [] }, { idem: uuid() }); location.hash = '#/quote/' + q.version_id; } }] });
+  }
+
+  // ---------- 工單 ----------
+  function workSection(k, open) {
+    const rem = k.allocation.filter(a => a.remaining > 0);
+    const sec = h('div.card', h('header', h('h2', '工單 / 施工'), open && rem.length ? h('button.btn.pri.w', { onclick: () => woDialog(k) }, '＋ 建立工單') : null));
+    if (k.allocation.length) sec.append(h('table.t', h('thead', h('tr', ['已接受項目', '報價單', '總數', '已派', '尚可派'].map((t, i) => h('th' + (i > 1 ? '.num' : ''), t)))),
+      h('tbody', k.allocation.map(a => h('tr', h('td', a.name), h('td.muted', a.quote_no), h('td.num', a.qty + ' ' + a.unit), h('td.num', a.allocated), h('td.num', a.remaining > 0 ? h('b', a.remaining) : '0'))))));
+    else sec.append(h('div.muted', '客戶接受報價後，才能建立工單。'));
+    if (k.work_orders.length) sec.append(h('table.t', { style: 'margin-top:10px' }, h('thead', h('tr', ['工單', '日期', '技師', '狀態', ''].map(t => h('th', t)))),
+      h('tbody', k.work_orders.map(w => h('tr', h('td', h('a', { href: '#/wo/' + w.id }, w.wo_no)), h('td', (w.scheduled_date || '未排程') + ' ' + (w.scheduled_time || '')), h('td', w.tech_name || '—'),
+        h('td', woChip(w.status), w.materials_ready ? null : chip(' 材料未備', 'warn')), h('td.right', w.status === 'done' ? h('a.btn.sm', { href: '#/wo/' + w.id }, '報告') : null))))));
+    return sec;
+  }
+  async function woDialog(k) {
+    const techs = (await get('/api/users/techs')).items;
+    const rows = k.allocation.filter(a => a.remaining > 0).map(a => ({ a, use: h('input', { type: 'checkbox', style: 'width:auto' }), qty: h('input', { type: 'number', value: a.remaining, min: 0.01, max: a.remaining, step: 'any', style: 'width:80px' }) }));
+    const date = inp('d', '', { type: 'date' }), time = inp('t', '', { type: 'time' }), tech = sel('tech', [['', '（未指派）'], ...techs.map(t => [t.id, t.display_name])], ''), mat = h('input', { type: 'checkbox', checked: true, style: 'width:auto' }), notes = h('textarea', { placeholder: '現場注意事項（給技師看）' });
+    const allBox = h('input', { type: 'checkbox', title: '全選', style: 'width:auto', onchange: () => rows.forEach(r => { r.use.checked = allBox.checked; }) });
+    rows.forEach(r => r.use.addEventListener('change', () => { allBox.checked = rows.every(x => x.use.checked); }));
+    const key = uuid();
+    dialog({ title: '建立工單', wide: true, body: h('div', h('table.t', h('thead', h('tr', h('th', allBox), h('th', '項目（全選）'), h('th.num', '尚可派'), h('th', '這張工單派'))),
+      h('tbody', rows.map(r => h('tr', h('td', r.use), h('td', r.a.name, h('div.small.muted', r.a.quote_no)), h('td.num', r.a.remaining + ' ' + r.a.unit), h('td', r.qty))))),
+      h('div.grid3', { style: 'margin-top:10px' }, field('施工日期（可留空）', date), field('時間', time), field('技師', tech)),
+      h('label.row', mat, '材料 / 設備已備妥'), field('備註', notes)),
+      actions: [{ label: '取消', onclick() { } }, { label: '建立', kind: 'pri', async onclick() {
+        const lines = rows.filter(r => r.use.checked).map(r => ({ quote_line_id: r.a.line_id, qty: Number(r.qty.value) }));
+        if (!lines.length) { toast('請勾選要派的項目', 'err'); return false; }
+        await post(`/api/cases/${id}/workorders`, { scheduled_date: date.value || null, scheduled_time: time.value, tech_id: tech.value ? Number(tech.value) : null, materials_ready: mat.checked, notes: notes.value, lines }, { idem: key });
+        toast('已建立工單', 'ok'); reload();
+      } }] });
+  }
+
+  // ---------- 收款 ----------
+  function paySection(k, open) {
+    const m = k.money;
+    const sec = h('div.card', h('header', h('h2', '收款'), open && m.receivable > 0 ? h('button.btn.w', { onclick: () => payDialog(k, 'deposit') }, '收訂金 / 尾款') : null, open && m.paid > 0 ? h('button.btn.w', { onclick: () => payDialog(k, 'refund') }, '退款') : null),
+      h('div.grid3', h('div', h('div.small.muted', '應收（客戶已接受的報價）'), h('b.mono', money(m.receivable))), h('div', h('div.small.muted', '已收'), h('b.mono', money(m.paid))), h('div', h('div.small.muted', '未收'), h('b.mono', { style: m.outstanding > 0 ? 'color:var(--warn)' : '' }, money(m.outstanding)))));
+    if (m.items.length > 1) sec.append(h('div.small.muted', '組成：' + m.items.map(i => `${i.quote_no} ${money(i.total)}`).join(' ＋ ')));
+    if (k.payments.length) sec.append(h('table.t', { style: 'margin-top:10px' }, h('tbody', k.payments.map(p => h('tr', { style: p.voided ? 'opacity:.5;text-decoration:line-through' : '' },
+      h('td.nowrap', p.paid_at), h('td', { deposit: '訂金', final: '尾款', refund: '退款' }[p.kind]), h('td.num', (p.kind === 'refund' ? '-' : '') + money(p.amount)), h('td', p.method), h('td.muted.small', p.note),
+      h('td.right.w', p.kind !== 'refund' && !p.voided && open ? h('button.btn.sm.ghost', { onclick: async () => { const r = await promptReason('作廢這筆收款', '原因：', true); if (r) { try { await post(`/api/payments/${p.id}/void`, { reason: r }); reload(); } catch (e) { fail(e); } } } }, '作廢') : null))))));
+    return sec;
+  }
+  function payDialog(k, kind0) {
+    const kind = sel('kind', kind0 === 'refund' ? [['refund', '退款']] : [['deposit', '訂金'], ['final', '尾款']], kind0 === 'refund' ? 'refund' : (k.money.paid > 0 ? 'final' : 'deposit'));
+    const amt = inp('amt', kind0 === 'refund' ? '' : k.money.outstanding, { type: 'number', min: 1, step: 1 }), meth = sel('m', ['現金', '轉帳', 'LINE Pay', '支票', '其他'], '現金'), when = inp('d', todayStr(), { type: 'date', max: todayStr() }), note = inp('n', '', { placeholder: kind0 === 'refund' ? '必填：退款原因' : '選填' });
+    const key = uuid();
+    dialog({ title: kind0 === 'refund' ? '退款' : '登錄收款', body: h('div', h('div.small.muted', `未收 ${money(k.money.outstanding)}，已收 ${money(k.money.paid)}`), h('div.grid2', field('類型', kind), field('金額', amt, true)), h('div.grid2', field('方式', meth), field('日期', when)), field('備註', note, kind0 === 'refund')),
+      actions: [{ label: '取消', onclick() { } }, { label: '登錄', kind: 'pri', async onclick() {
+        await post(`/api/cases/${id}/payments`, { kind: kind.value, amount: Math.round(Number(amt.value)), method: meth.value, paid_at: when.value, note: note.value }, { idem: key }); toast('已登錄', 'ok'); reload();
+      } }] });
+  }
+
+  // ---------- 照片 ----------
+  function photoSection(k, open) {
+    return h('div.card', h('header', h('h2', '案件照片 / 附件'), h('button.btn.w', { onclick: () => uploadDialog({ targetType: 'case', targetId: id, categories: cats, defaultCategory: '現勘', onDone: reload }) }, '＋ 上傳照片')), photoGrid(k.photos, { onChange: reload }));
+  }
+
+  // ---------- 案件操作 ----------
+  async function editCase(k) {
+    const t = inp('title', k.title), d = h('textarea', { name: 'description' }, k.description), n = h('textarea', { name: 'internal_note' }, k.internal_note), st = sel('service_type', ['', ...settings.service_types.split(',')], k.service_type);
+    dialog({ title: '編輯案件', body: h('div', field('服務類型', st), field('案件名稱', t), field('需求說明', d), field('內部備註', n)),
+      actions: [{ label: '取消', onclick() { } }, { label: '儲存', kind: 'pri', async onclick() { await patch('/api/cases/' + id, { title: t.value, description: d.value, internal_note: n.value, service_type: st.value }); reload(); } }] });
+  }
+  async function closeCase(k) {
+    const owe = k.money.outstanding;
+    const r = await promptReason('結案', owe > 0 ? `尚有未收款 ${money(owe)}。若仍要結案，請說明原因：` : '確定結案嗎？（可填備註）', owe > 0);
+    if (r == null) return;
+    try { await post(`/api/cases/${id}/close`, { reason: r }); reload(); } catch (e) { fail(e); }
+  }
+  async function cancelCase() {
+    const r = await promptReason('取消案件', '取消原因（會留下紀錄）：', true); if (!r) return;
+    try { await post(`/api/cases/${id}/cancel`, { reason: r }); reload(); } catch (e) { fail(e); }
+  }
+  draw(await get('/api/cases/' + id));
+}

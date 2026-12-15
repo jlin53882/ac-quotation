@@ -23,7 +23,7 @@ if not exist ".venv\Scripts\python.exe" (
 
 REM 安裝套件
 echo [2/3] 安裝套件...
-uv pip install --python .venv\Scripts\python.exe fastapi "uvicorn[standard]" openpyxl pytest httpx
+uv pip install --python .venv\Scripts\python.exe fastapi "uvicorn[standard]" openpyxl pytest httpx python-multipart pillow
 
 REM 安裝完成
 echo [3/3] 安裝完成 ✓
