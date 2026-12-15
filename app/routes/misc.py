@@ -168,9 +168,9 @@ def followups(conn):
     months = int((one(conn, "SELECT value FROM settings WHERE key='followup_months'") or {"value": "9"})["value"] or 9)
     cutoff = (datetime.now() - timedelta(days=int(months * 30.4))).strftime("%Y-%m-%d")
     rows = many(conn,
-        "SELECT a.id AS address_id,a.address,c.id AS customer_id,c.name AS customer_name,c.phone,MAX(w.completed_at) AS last_service "
+        "SELECT a.id AS address_id,a.address,c.id AS customer_id,c.name AS customer_name,c.phone,MAX(w.scheduled_date) AS last_service "
         "FROM work_orders w JOIN cases k ON k.id=w.case_id JOIN addresses a ON a.id=k.address_id JOIN customers c ON c.id=a.customer_id "
-        "WHERE w.status='done' AND c.is_deleted=0 AND a.archived=0 GROUP BY a.id HAVING MAX(w.completed_at) < ? ORDER BY last_service", (cutoff,))
+        "WHERE w.status='done' AND c.is_deleted=0 AND a.archived=0 GROUP BY a.id HAVING MAX(w.scheduled_date) < ? ORDER BY last_service", (cutoff,))
     out = []
     for r in rows:
         if conn.execute("SELECT COUNT(*) n FROM cases WHERE address_id=? AND status='open'", (r["address_id"],)).fetchone()["n"]:
@@ -194,14 +194,14 @@ def report_summary(months: int = 6, user: dict = Depends(staff_read)):
                 y -= 1
             key = f"{y:04d}-{m:02d}"
             issued = conn.execute("SELECT COUNT(DISTINCT quote_id) n, COALESCE(SUM(total_cached),0) s FROM quote_versions WHERE status<>'draft' AND substr(issued_at,1,7)=? AND version_no=1", (key,)).fetchone()
-            acc = conn.execute("SELECT COUNT(*) n, COALESCE(SUM(v.total_cached),0) s FROM decisions d JOIN quote_versions v ON v.id=d.version_id "
+            acc = conn.execute("SELECT COUNT(DISTINCT q.id) n, COALESCE(SUM(v.total_cached),0) s FROM decisions d JOIN quote_versions v ON v.id=d.version_id "
                                "JOIN quotes q ON q.id=v.quote_id JOIN cases k ON k.id=q.case_id "
                                "WHERE k.status<>'cancelled' AND d.kind='accept' AND d.revoked_at IS NULL AND substr(d.occurred_at,1,7)=?", (key,)).fetchone()
             coll = conn.execute("SELECT COALESCE(SUM(CASE WHEN kind='refund' THEN -amount ELSE amount END),0) s FROM payments WHERE substr(paid_at,1,7)=?", (key,)).fetchone()["s"]
-            done = conn.execute("SELECT COUNT(*) n FROM work_orders WHERE status='done' AND substr(completed_at,1,7)=?", (key,)).fetchone()["n"]
+            done = conn.execute("SELECT COUNT(*) n FROM work_orders WHERE status='done' AND substr(scheduled_date,1,7)=?", (key,)).fetchone()["n"]
             res.append({"month": key, "issued_count": issued["n"], "issued_amount": issued["s"], "accepted_count": acc["n"],
                         "accepted_amount": acc["s"], "collected": coll, "completed_workorders": done,
-                        "conversion": round(acc["n"] / issued["n"], 2) if issued["n"] else None})
+                        "conversion": round(acc["n"] / issued["n"], 2) if issued["n"] and acc["n"] <= issued["n"] else None})
         by_type = many(conn, "SELECT COALESCE(NULLIF(k.service_type,''),'未分類') AS service_type, COUNT(*) AS n, COALESCE(SUM(v.total_cached),0) AS amount "
                              "FROM decisions d JOIN quote_versions v ON v.id=d.version_id JOIN quotes q ON q.id=v.quote_id JOIN cases k ON k.id=q.case_id "
                              "WHERE k.status<>'cancelled' AND d.kind='accept' AND d.revoked_at IS NULL GROUP BY 1 ORDER BY amount DESC")

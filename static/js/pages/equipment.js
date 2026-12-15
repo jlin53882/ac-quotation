@@ -63,7 +63,7 @@ export default async function (root, ctx) {
     const u = await get('/api/units/' + uid);
     const b = h('div', h('div.row', chip(TYPE[u.unit_type].split('（')[0], 'info'), chip(ST[u.status][0], ST[u.status][1]), u.replaced_by_unit_id ? h('span.muted.small', '已由機組 #' + u.replaced_by_unit_id + ' 汰換') : null),
       h('div.grid2', { style: 'margin-top:8px' }, FIELDS.map(([k, l]) => field(l, inp(k, u[k], { type: k.endsWith('_on') || k === 'warranty_until' ? 'date' : 'text' })))), field('備註', h('textarea', { name: 'notes' }, u.notes)),
-      h('h3', { style: 'margin:10px 0 6px' }, '施工 / 保養履歷'), u.history.length ? h('table.t', h('tbody', u.history.map(x => h('tr', h('td', h('a', { href: '#/cases/' + x.case_id, onclick: () => d.close() }, x.case_no)), h('td', x.title), h('td.muted.small', dt(x.completed_at)), h('td', woChip(x.status)))))) : h('div.muted.small', '尚無紀錄'),
+      h('h3', { style: 'margin:10px 0 6px' }, '施工 / 保養履歷'), u.history.length ? h('table.t', h('tbody', u.history.map(x => h('tr', h('td', h('a', { href: '#/cases/' + x.case_id, onclick: () => d.close() }, x.case_no)), h('td', x.title), h('td.muted.small', x.scheduled_date ? day(x.scheduled_date) : '未排程'), h('td', woChip(x.status)))))) : h('div.muted.small', '尚無紀錄'),
       h('h3', { style: 'margin:10px 0 6px' }, '照片'), photoGrid(u.photos.map(p => ({ ...p })), { canEdit: false }),
       h('div.row.w', { style: 'margin-top:8px' }, h('button.btn.sm', { onclick: () => { d.close(); uploadDialog({ targetType: 'unit', targetId: uid, categories: cats, defaultCategory: '銘牌', onDone: reload }); } }, '＋ 上傳照片')));
     const d = dialog({ title: '機組資料', body: b, wide: true, actions: [

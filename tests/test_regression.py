@@ -523,3 +523,51 @@ def test_read_snapshot_is_consistent(client):
     c2 = get_db()
     assert c2.execute("SELECT COUNT(*) FROM customers").fetchone()[0] == before + 1
     c2.close()
+
+
+def test_report_counts_distinct_quotes_and_hides_over_100pct(client):
+    _, _, case = setup_case(client)
+    q = make_quote(client, case, [priced("A", 1000)])
+    client.post(f"/api/quote-versions/{q['version_id']}/issue")
+    d1 = client.post(f"/api/quote-versions/{q['version_id']}/decisions", json={"kind": "accept", "channel": "LINE", "verbal": True}).json()
+    assert client.post(f"/api/decisions/{d1['id']}/revoke", json={"reason": "客戶反悔"}).status_code == 200
+    # 同一張報價：撤銷後開新版本再次接受 → 同月只算 1 張
+    nv = client.post(f"/api/quotes/{q['quote_id']}/new-version").json()["version_id"]
+    client.put(f"/api/quote-versions/{nv}", json={"valid_until": "2099-01-01", "lines": [priced("A", 1200)]})
+    assert client.post(f"/api/quote-versions/{nv}/issue").status_code == 200
+    assert client.post(f"/api/quote-versions/{nv}/decisions", json={"kind": "accept", "channel": "LINE", "verbal": True}).status_code == 201
+    m = client.get("/api/reports/summary").json()["months"][-1]
+    assert m["accepted_count"] == 1 and m["issued_count"] == 1 and m["conversion"] == 1.0
+    # 接受數大於發出數（跨月錯位）時不顯示成交率
+    case2 = setup_case(client)[2]
+    q2 = issued_accepted(client, case2, [priced("B", 500)])
+    import app.database as db
+    with db.tx() as conn:
+        conn.execute("DROP TRIGGER IF EXISTS trg_qv_immutable")  # 只在此測試模擬「上月發出」
+        conn.execute("UPDATE quote_versions SET issued_at='2020-01-01T00:00:00' WHERE quote_id=?", (q2["quote_id"],))
+    m = client.get("/api/reports/summary").json()["months"][-1]
+    assert m["accepted_count"] == 2 and m["issued_count"] == 1 and m["conversion"] is None
+
+
+def test_workorder_edit_clear_schedule_and_notes(client):
+    _, _, case = setup_case(client)
+    issued_accepted(client, case, [priced("A", 1000)])
+    w = client.post(f"/api/cases/{case}/workorders", json={"scheduled_date": "2099-01-01", "lines": [{"quote_line_id": _line(client, case), "qty": 1}]}).json()["id"]
+    assert client.patch(f"/api/workorders/{w}", json={"notes": "按電鈴", "materials_ready": False, "scheduled_time": "10:30"}).status_code == 200
+    d = client.get(f"/api/workorders/{w}").json()
+    assert d["notes"] == "按電鈴" and d["materials_ready"] == 0 and d["scheduled_time"] == "10:30"
+    assert client.patch(f"/api/workorders/{w}", json={"clear_schedule": True}).status_code == 200
+    d = client.get(f"/api/workorders/{w}").json()
+    assert d["scheduled_date"] is None and d["status"] == "pending"
+
+
+def test_report_completed_workorders_use_scheduled_month(client):
+    _, _, case = setup_case(client)
+    issued_accepted(client, case, [priced("A", 1000)])
+    w = client.post(f"/api/cases/{case}/workorders", json={"scheduled_date": "2020-03-05", "lines": [{"quote_line_id": _line(client, case), "qty": 1}]}).json()["id"]
+    assert client.post(f"/api/workorders/{w}/status", json={"status": "in_progress"}).status_code == 200
+    assert client.post(f"/api/workorders/{w}/status", json={"status": "done", "done_line_ids": [_line(client, case)]}).status_code == 200
+    rows = client.get("/api/reports/summary?months=24").json()["months"]
+    from datetime import datetime
+    cur = datetime.now().strftime("%Y-%m")
+    assert [m for m in rows if m["month"] == cur][0]["completed_workorders"] == 0  # 今天才按完工，但排程在 2020-03 → 不算本月

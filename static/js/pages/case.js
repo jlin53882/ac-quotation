@@ -140,8 +140,22 @@ export default async function (root, ctx) {
     else sec.append(h('div.muted', '客戶接受報價後，才能建立工單。'));
     if (k.work_orders.length) sec.append(h('table.t', { style: 'margin-top:10px' }, h('thead', h('tr', ['工單', '日期', '技師', '狀態', ''].map(t => h('th', t)))),
       h('tbody', k.work_orders.map(w => h('tr', h('td', h('a', { href: '#/wo/' + w.id }, w.wo_no)), h('td', (w.scheduled_date || '未排程') + ' ' + (w.scheduled_time || '')), h('td', w.tech_name || '—'),
-        h('td', woChip(w.status), w.materials_ready ? null : chip(' 材料未備', 'warn')), h('td.right', w.status === 'done' ? h('a.btn.sm', { href: '#/wo/' + w.id }, '報告') : null))))));
+        h('td', woChip(w.status), w.materials_ready ? null : chip(' 材料未備', 'warn')), h('td.right', w.status === 'done' ? h('a.btn.sm', { href: '#/wo/' + w.id }, '報告') : (open && w.status !== 'cancelled' ? h('button.btn.sm', { onclick: () => woEditDialog(w) }, '編輯') : null)))))));
     return sec;
+  }
+  async function woEditDialog(w) {
+    const techs = (await get('/api/users/techs')).items;
+    const date = inp('d', w.scheduled_date || '', { type: 'date' }), time = inp('t', (w.scheduled_time || '').slice(0, 5), { type: 'time' });
+    const tech = sel('tech', [['', '（未指派）'], ...techs.map(t => [t.id, t.display_name])], w.tech_id || '');
+    const mat = h('input', { type: 'checkbox', checked: !!w.materials_ready, style: 'width:auto' }), notes = h('textarea', { placeholder: '現場注意事項（給技師看）' }, w.notes || '');
+    notes.value = w.notes || '';
+    dialog({ title: `編輯工單 ${w.wo_no}`, body: h('div', h('div.grid3', field('施工日期', date), field('時間', time), field('技師', tech)), h('label.row', mat, '材料 / 設備已備妥'), field('備註', notes),
+      h('div.small.muted', '要改派項目或數量，請取消這張工單後重新建立。')),
+      actions: [{ label: '取消', onclick() { } }, { label: '儲存', kind: 'pri', async onclick() {
+        const body = { tech_id: tech.value ? Number(tech.value) : null, materials_ready: mat.checked, notes: notes.value };
+        if (date.value) { body.scheduled_date = date.value; body.scheduled_time = time.value; } else if (w.scheduled_date) { body.clear_schedule = true; }
+        await patch('/api/workorders/' + w.id, body); toast('已更新工單', 'ok'); reload();
+      } }] });
   }
   async function woDialog(k) {
     const techs = (await get('/api/users/techs')).items;
@@ -196,6 +210,13 @@ export default async function (root, ctx) {
   }
   async function closeCase(k) {
     const owe = k.money.outstanding;
+    const drafts = k.quotes.flatMap(q => q.versions.filter(v => v.status === 'draft').map(v => ({ q, v })));
+    if (drafts.length) {
+      const goOn = await confirmBox('還有草稿報價', h('div', h('p', `這個案件還有 ${drafts.length} 份草稿報價：`),
+        h('ul', drafts.map(({ q, v }) => h('li', h('a', { href: '#/quote/' + v.id }, `${q.quote_no} v${v.version_no}`)))),
+        h('p', '請記得移除草稿，或編輯後發出成正式報價，再結案。草稿不會算進應收。')), '仍要結案', 'danger');
+      if (!goOn) return;
+    }
     const r = await promptReason('結案', owe > 0 ? `尚有未收款 ${money(owe)}。若仍要結案，請說明原因：` : '確定結案嗎？（可填備註）', owe > 0);
     if (r == null) return;
     try { await post(`/api/cases/${id}/close`, { reason: r }); reload(); } catch (e) { fail(e); }

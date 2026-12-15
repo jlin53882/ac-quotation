@@ -66,7 +66,7 @@ def list_customers(q: str = "", archived: int = 0, user: dict = Depends(staff_re
                "(SELECT COUNT(*) FROM addresses a WHERE a.customer_id=c.id AND a.archived=0) AS address_count,"
                "(SELECT COUNT(*) FROM cases k WHERE k.customer_id=c.id) AS case_count,"
                "(SELECT COUNT(*) FROM units u JOIN addresses a ON a.id=u.address_id WHERE a.customer_id=c.id AND u.status='active') AS unit_count,"
-               "(SELECT MAX(w.completed_at) FROM work_orders w JOIN cases k ON k.id=w.case_id WHERE k.customer_id=c.id AND w.status='done') AS last_service "
+               "(SELECT MAX(w.scheduled_date) FROM work_orders w JOIN cases k ON k.id=w.case_id WHERE k.customer_id=c.id AND w.status='done') AS last_service "
                "FROM customers c WHERE c.is_deleted=?")
         args = [1 if archived else 0]
         if q.strip():
@@ -298,7 +298,7 @@ def list_addresses(q: str = "", user: dict = Depends(staff_read)):
         sql = ("SELECT a.id,a.label,a.address,a.archived,c.id AS customer_id,c.name AS customer_name,"
                "(SELECT COUNT(*) FROM units u WHERE u.address_id=a.id AND u.status='active') AS unit_count,"
                "(SELECT COUNT(*) FROM systems s WHERE s.address_id=a.id AND s.status='active') AS system_count,"
-               "(SELECT MAX(w.completed_at) FROM work_orders w JOIN cases k ON k.id=w.case_id WHERE k.address_id=a.id AND w.status='done') AS last_service "
+               "(SELECT MAX(w.scheduled_date) FROM work_orders w JOIN cases k ON k.id=w.case_id WHERE k.address_id=a.id AND w.status='done') AS last_service "
                "FROM addresses a JOIN customers c ON c.id=a.customer_id WHERE a.archived=0 AND c.is_deleted=0")
         args = []
         if q.strip():
@@ -366,7 +366,7 @@ def get_unit(uid: int, user: dict = Depends(staff_read)):
     try:
         u = must(conn, "SELECT * FROM units WHERE id=?", (uid,), "設備不存在")
         u["history"] = many(conn,
-            "SELECT DISTINCT k.id AS case_id,k.case_no,k.title,w.id AS work_order_id,w.wo_no,w.completed_at,w.status "
+            "SELECT DISTINCT k.id AS case_id,k.case_no,k.title,w.id AS work_order_id,w.wo_no,w.scheduled_date,w.completed_at,w.status "
             "FROM work_order_units wu JOIN work_order_lines wl ON wl.id=wu.work_order_line_id "
             "JOIN work_orders w ON w.id=wl.work_order_id JOIN cases k ON k.id=w.case_id WHERE wu.unit_id=? ORDER BY w.id DESC", (uid,))
         u["photos"] = many(conn, "SELECT l.id AS link_id,l.attachment_id,l.category,l.caption,l.created_at FROM attachment_links l WHERE l.unit_id=? ORDER BY l.id DESC", (uid,))
