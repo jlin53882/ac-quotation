@@ -66,26 +66,36 @@ export const fail = (e) => { console.error(e); toast(e.message || String(e), 'er
 
 // ---- modal ----
 // dialog({title, body(Node), actions:[{label, kind, onclick(close) → 回傳 false 則不關閉}], wide})
-export function dialog({ title, body, actions = [], wide = false, onclose }) {
-  const ov = h('div.ov');
-  const close = () => { ov.remove(); document.removeEventListener('keydown', esc_); onclose && onclose(); };
-  const esc_ = (e) => { if (e.key === 'Escape') close(); };
+// 背景捲動鎖統一由「現在有沒有任何 overlay」決定，避免 dialog 與底部「更多」面板互相解鎖
+export function syncNoscroll() { document.body.classList.toggle('noscroll', !!document.querySelector('.ov,#more-ov')); }
+export function dialog({ title, body, actions = [], wide = false, full = false, onclose }) {
+  const ov = h('div.ov'); const opener = document.activeElement;
+  let closed = false;
+  const close = () => {
+    if (closed) return; closed = true;
+    ov.remove(); document.removeEventListener('keydown', esc_);
+    syncNoscroll();   // 背景捲動鎖：所有 dialog／更多面板都關了才解除
+    if (opener && opener !== document.body && document.contains(opener)) opener.focus();   // 焦點回到開啟它的按鈕
+    onclose && onclose();
+  };
+  const esc_ = (e) => { if (e.key === 'Escape' && ov === [...document.querySelectorAll('.ov')].pop()) close(); };   // 只有最上層的視窗回應 Escape
   document.addEventListener('keydown', esc_);
+  actions = actions.filter(Boolean);
   const foot = h('footer', actions.map(a => {
     const b = h('button.btn' + (a.kind ? '.' + a.kind : ''), { type: 'button' }, a.label);
     b.addEventListener('click', async () => {
       b.disabled = true;
-      try { const r = await a.onclick(close); if (r !== false) close(); } catch (e) { fail(e); } finally { b.disabled = false; }
+      try { const r = await a.onclick(close); if (r !== false) close(); } catch (e) { fail(e); } finally { b.disabled = false; if (!closed && (!document.activeElement || document.activeElement === document.body)) b.focus(); }
     });
     return b;
   }));
-  const dlg = h('div.dlg' + (wide ? '.wide' : ''), { role: 'dialog', 'aria-modal': 'true' },
+  const dlg = h('div.dlg' + (wide ? '.wide' : '') + (full ? '.full' : ''), { role: 'dialog', 'aria-modal': 'true' },
     h('header', h('h2', title), h('button.x', { type: 'button', onclick: close, 'aria-label': '關閉' }, '×')),
     h('div.body', body), actions.length ? foot : null);
   ov.append(dlg);
   ov.addEventListener('mousedown', (e) => { if (e.target === ov) close(); });
-  document.body.append(ov);
-  const first = dlg.querySelector('input,select,textarea'); first && first.focus();
+  document.body.append(ov); document.body.classList.add('noscroll');
+  const first = dlg.querySelector('input:not([disabled]),select:not([disabled]),textarea:not([disabled])') || dlg.querySelector('.body button:not([disabled]),.body a,footer button:not([disabled])') || dlg.querySelector('header .x'); first && first.focus();
   return { close, el: dlg };
 }
 export const confirmBox = (title, msg, okLabel = '確定', kind = 'pri') => new Promise((res) => {
@@ -107,3 +117,63 @@ export const val = (root, name) => { const e = root.querySelector(`[name="${name
 export function setBusy(btn, on) { btn.disabled = on; }
 export const empty = (t) => h('div.empty', t);
 export const spin = () => h('div.spin', '載入中…');
+
+// 響應式清單：同一份資料、同一組事件，桌面畫成表格、手機畫成資訊卡片。
+// 兩種呈現都在 DOM 內，只用 CSS 切換顯示 → 縮放視窗不會重建畫面，搜尋條件與輸入內容都保留。
+//   head: 表頭（可省略）；cells(r): 表格各欄內容（可用 {c, cls} 指定欄位 class）；numCols: 靠右的數字欄索引
+//   card(r): { top, badge, title, sub, lines:[節點], meta:[[標籤, 值], …], foot } 手機卡片內容；onRow(r): 點整列/整張卡
+import { parsePhone } from './phone.js';
+// 電話：真的是號碼才做 tel: 連結（含分機），否則只顯示文字；stop＝在可點整列的卡片內避免冒泡導頁
+export function phoneLink(p, { stop = false } = {}) {
+  const { text, href } = parsePhone(p);
+  if (!text) return null;
+  return href ? h('a', { href, onclick: stop ? (e) => e.stopPropagation() : null }, text) : h('span', text);
+}
+export function respList({ head, rows, cells, card, onRow, numCols = [], none = '沒有資料' }) {
+  if (!rows.length) return none instanceof Node ? none : empty(none);
+  const spec = (x) => x && typeof x === 'object' && !(x instanceof Node) && !Array.isArray(x) && 'c' in x;
+  const table = h('table.t.desk', head ? h('thead', h('tr', head.map((t, i) => h('th' + (numCols.includes(i) ? '.num' : ''), t)))) : null,
+    h('tbody', rows.map(r => h('tr' + (onRow ? '.click' : ''), onRow ? { onclick: () => onRow(r) } : {},
+      cells(r).map((c, i) => h('td' + (numCols.includes(i) ? '.num' : '') + (spec(c) && c.cls ? c.cls : ''), spec(c) ? c.c : c))))));
+  const cards = h('div.cards', rows.map(r => {
+    const c = card(r);
+    const a = onRow ? { role: 'link', tabindex: '0', onclick: () => onRow(r), onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onRow(r); } } : {};
+    return h('div.rcard' + (onRow ? '.click' : ''), a,
+      c.top || c.badge ? h('div.rc-top', h('span', c.top), c.badge) : null, c.title ? h('div.rc-title', c.title) : null, c.sub ? h('div.rc-sub', c.sub) : null,
+      c.lines || null, c.mini && c.mini.length ? h('div.rc-mini', c.mini.map(([v, l]) => h('div', h('b', v), h('span', l)))) : null, c.meta && c.meta.length ? h('dl.rc-meta', c.meta.map(([l, v]) => h('div', h('dt', l), h('dd', v)))) : null, c.foot || null);
+  }));
+  return h('div.resp', table, cards);
+}
+
+// 手機：把頁首列的次要寫入按鈕（button.btn.w，不含主要按鈕）收進一顆選單按鈕；桌面仍是原本的按鈕列。
+// 選單項目直接觸發原按鈕的 click，所以邏輯與確認視窗完全共用。
+export function topbarMenu(bar, label = '⋯ 更多') {
+  const acts = [...bar.querySelectorAll(':scope > button.btn.w:not(.pri)')];
+  if (!acts.length) return bar;
+  acts.forEach(b => b.classList.add('hide-m'));
+  bar.append(h('button.btn.show-m.w', { type: 'button', 'aria-haspopup': 'dialog', onclick: () => {
+    const d = dialog({ title: label.replace(/^[⋯＋\s]+/, ''), body: h('div.menu', acts.map(b => h('button.btn' + (b.classList.contains('danger') ? '.danger' : ''), { type: 'button', onclick: () => { d.close(); b.click(); } }, b.textContent))), actions: [] });
+  } }, label));
+  return bar;
+}
+
+// 篩選 chips（可橫向捲動）：opts=[[value,label],…]；onpick(value)
+export function chipBar(opts, value, onpick) {
+  const bar = h('div.chips');
+  const btns = opts.map(([k, t]) => h('button.chip', { type: 'button', onclick: () => { mark(k); onpick(k); } }, t));
+  const mark = (v) => btns.forEach((b, i) => { const on = opts[i][0] === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });   // 只更新樣式，不重建節點（鍵盤焦點才不會掉）
+  bar.append(...btns); mark(value); return bar;
+}
+// 空狀態（可附「清除篩選」之類的動作）
+export function emptyAction(msg, label, fn) { return h('div.empty', h('div', msg), label ? h('button.btn.g', { type: 'button', style: 'margin-top:10px', onclick: fn }, label) : null); }
+// 導航 / 撥打（只在真的有地址／可撥號碼時出現）
+export function navButtons(address, phone) {
+  const { href } = parsePhone(phone);
+  return h('div.row2.navbtns', address ? h('a.btn.g', { href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address), target: '_blank', rel: 'noopener' }, '📍 導航') : null,
+    href ? h('a.btn.g', { href }, '📞 撥打') : null);
+}
+
+// 列表載入失敗：訊息＋重試（保留搜尋條件，不整頁重載）
+export const errorBox = (e, retry) => h('div.banner.bad', h('div', '載入失敗：' + (e && e.message || e)), h('button.btn.k', { type: 'button', style: 'margin-top:8px', onclick: retry }, '重試'));
+// 讓目前頁面重新跑一次（清除篩選用；不會整頁 reload）
+export const rerunRoute = () => window.dispatchEvent(new HashChangeEvent('hashchange'));

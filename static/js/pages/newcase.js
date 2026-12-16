@@ -38,7 +38,9 @@ export default async function (root, ctx) {
     if (!S.customer && !S.newCustomer) { addrBox.append(h('div.muted', '請先選擇客戶')); return; }
     const opts = S.addresses.map(a => [a.id, (a.label ? a.label + '：' : '') + a.address]);
     if (S.customer && opts.length) {
-      addrBox.append(sel('addr', [...opts, ['new', '＋ 新增另一個地址']], opts[0][0], { onchange: (e) => newAddr.classList.toggle('hidden', e.target.value !== 'new') }));
+      // 選單在手機會截斷長地址 → 下方再顯示完整地址
+      const full = h('div.small.muted.addr-full', opts[0][1]);
+      addrBox.append(sel('addr', [...opts, ['new', '＋ 新增另一個地址']], opts[0][0], { onchange: (e) => { newAddr.classList.toggle('hidden', e.target.value !== 'new'); const o = opts.find(x => String(x[0]) === e.target.value); full.textContent = o ? o[1] : ''; } }), full);
     }
     const newAddr = h('div', { class: S.customer && opts.length ? 'hidden' : '' }, field('服務地址', inp('naddr', '', { placeholder: '例：台北市信義區松仁路 1 號 8 樓' }), true), field('門禁/停車備註', inp('anote')));
     addrBox.append(newAddr);
@@ -85,7 +87,7 @@ export default async function (root, ctx) {
     h('h2', '3. 這次要做什麼'),
     h('div.grid2', field('服務類型', sel('stype', [['', '（未分類）'], ...types], '')), field('案件名稱', inp('title', '', { placeholder: '例：客廳、主臥冷氣清洗' }))),
     field('需求說明', h('textarea', { name: 'desc', placeholder: '客戶描述的狀況、希望的時間…' })),
-    h('div.row', h('button.btn.pri', { onclick: go(true) }, '建立並開始報價'), h('button.btn', { onclick: go(false) }, '只建立案件（稍後報價）'), h('a.btn.ghost', { href: '#/cases' }, '取消')));
+    h('div.row.cta', h('button.btn.pri', { onclick: go(true) }, '建立並開始報價'), h('button.btn', { onclick: go(false) }, '只建立案件（稍後報價）'), h('a.btn.ghost', { href: '#/cases' }, '取消')));
   root.append(h('div.topbar', h('div', h('div.crumbs', '案件與報價'), h('h1', '新增案件'))), form);
   renderPick(); renderAddr();
   const pre = ctx.query.get('customer');

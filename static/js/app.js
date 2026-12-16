@@ -1,7 +1,7 @@
 // 外殼：導覽列、hash 路由、頁面生命週期
 import { getLeaveGuard, setLeaveGuard } from './guard.js';
 import { get, me, post, put } from './api.js';
-import { confirmBox, dialog, fail, field, h, inp, toast } from './ui.js';
+import { confirmBox, dialog, fail, field, h, inp, syncNoscroll, toast } from './ui.js';
 
 if (!localStorage.getItem('token')) location.href = '/login.html';
 const user = me();
@@ -12,6 +12,8 @@ const NAV_OFFICE = [
   ['equipment', '設備與履歷', '❄'], ['payments', '收款', '＄'], ['reports', '報表與提醒', '◔'], ['catalog', '常用項目', '☰'], ['settings', '設定與匯入', '⚙'],
 ];
 const NAV_TECH = [['tech', '我的工單', '▤']];
+// 手機底部導覽：5 個等寬入口；其餘功能收進「更多」。技師只有「我的工單」＋「更多」
+const BNAV_OFFICE = ['dashboard', 'cases', 'schedule', 'customers'];
 
 const ROUTES = [
   [/^(|dashboard)$/, () => import('./pages/dashboard.js'), 'dashboard'],
@@ -41,6 +43,62 @@ function buildNav(active) {
   const items = user.role === 'tech' ? NAV_TECH : NAV_OFFICE;
   const nav = document.getElementById('nav');
   nav.replaceChildren(...items.map(([k, t, ic]) => h('a', { href: '#/' + k, class: k === active ? 'on' : '' }, h('span', ic), t)));
+  buildBottomNav(items, active);
+}
+
+const ROLE_NAME = { admin: '管理者', staff: '行政/報價', tech: '技師', viewer: '檢視者' };
+const SHORT = { cases: '案件', schedule: '排程', tech: '我的工單' };
+let moreEl = null, moreOpener = null, moreHist = false;
+function teardownMore() {
+  moreEl.remove(); moreEl = null; syncNoscroll();
+  document.removeEventListener('keydown', moreKey);
+  if (moreOpener && document.contains(moreOpener)) moreOpener.focus();
+}
+// 一般關閉：面板開啟時 push 過一筆歷史，主動關閉要把它消耗掉（fromPop＝本來就是按返回鍵關的，不用再 back）
+function closeMore(fromPop) {
+  if (!moreEl) return;
+  const had = moreHist; moreHist = false; teardownMore();
+  if (had && !fromPop) history.back();
+}
+// 關閉後接著做事（導頁 / 開改密碼視窗）：先等返回完成，才不會留下多餘歷史或與導頁互相競爭
+let moreTask = null;   // 等待「返回完成」後要做的事（同一時間只留一個；重開面板或重複點擊都不會疊加）
+function closeMoreThen(fn) {
+  if (moreTask) return;
+  if (!moreEl) { fn(); return; }
+  const had = moreHist; moreHist = false; teardownMore();
+  if (!had) { fn(); return; }
+  const task = moreTask = { done: false }, url0 = location.href;   // 面板的歷史紀錄與目前頁同網址：返回完成後網址應仍相同
+  const run = () => { if (task.done) return; task.done = true; clearTimeout(timer); window.removeEventListener('popstate', run); if (moreTask === task) moreTask = null; if (location.href === url0) fn(); };   // 期間使用者已導到別頁 → 取消，不覆蓋較新的操作
+  const timer = setTimeout(run, 400);   // 保底：popstate 沒來也不會卡住
+  window.addEventListener('popstate', run); history.back();
+}
+const moreKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.ov')) closeMore(); };   // 有 dialog 疊在上面時，Escape 先給 dialog
+function openMore(items, active) {
+  if (moreEl || moreTask) return;
+  const link = ([k, t, ic]) => h('a.more-item' + (k === active ? '.on' : ''), { href: '#/' + k, onclick: (e) => { e.preventDefault(); closeMoreThen(() => { location.hash = '#/' + k; }); } }, h('span.ic', ic), t);
+  const rest = items.filter(([k]) => !BNAV_OFFICE.includes(k) && k !== 'tech');
+  moreEl = h('div#more-ov', { onmousedown: (e) => { if (e.target === moreEl) closeMore(); } },
+    h('div.more-sheet', { role: 'dialog', 'aria-modal': 'true', 'aria-label': '更多功能' },
+      h('div.more-head', h('div', h('b', user.display_name || user.username), h('div.small.muted', ROLE_NAME[user.role] || user.role)), h('button.x', { type: 'button', 'aria-label': '關閉', onclick: () => closeMore() }, '×')),
+      rest.length ? h('div.more-grid', rest.map(link)) : null,
+      h('div.more-grid', h('button.more-item', { type: 'button', onclick: () => closeMoreThen(() => document.getElementById('chpw').click()) }, h('span.ic', '🔑'), '改密碼'),
+        h('button.more-item.danger', { type: 'button', onclick: () => document.getElementById('logout').click() }, h('span.ic', '⎋'), '登出'))));
+  document.body.append(moreEl); syncNoscroll();
+  document.addEventListener('keydown', moreKey);
+  history.pushState({ more: 1 }, ''); moreHist = true;
+  const f = moreEl.querySelector('a,button'); f && f.focus();
+}
+window.addEventListener('popstate', () => { if (moreEl) closeMore(true); });
+// 放大到桌面寬度時，面板已看不到 → 一併關閉並清掉捲動鎖／歷史
+window.matchMedia('(max-width:820px)').addEventListener('change', (e) => { if (!e.matches) closeMore(); });
+window.addEventListener('hashchange', () => { if (moreEl) closeMore(true); });
+function buildBottomNav(items, active) {
+  const bn = document.getElementById('bnav');
+  const main5 = user.role === 'tech' ? items : items.filter(([k]) => BNAV_OFFICE.includes(k));
+  const inMore = !main5.some(([k]) => k === active);
+  bn.replaceChildren(...main5.map(([k, t, ic]) => h('a', { href: '#/' + k, class: k === active ? 'on' : '', 'aria-current': k === active ? 'page' : null }, h('span.ic', ic), SHORT[k] || t)),
+    h('button', { type: 'button', class: inMore ? 'on' : '', 'aria-haspopup': 'dialog', onclick: (e) => { moreOpener = e.currentTarget; openMore(items, active); } }, h('span.ic', '⋯'), '更多'));
+  bn.style.setProperty('--cols', main5.length + 1);
 }
 
 async function route() {
@@ -52,7 +110,7 @@ async function route() {
   for (const [re, loader, nav] of ROUTES) {
     const m = hash.match(re);
     if (!m) continue;
-    buildNav(nav);
+    buildNav(nav === 'tech' && user.role !== 'tech' ? 'cases' : nav);   // 辦公室帳號看工單時，導覽停在「案件」
     main.replaceChildren(h('div.spin', '載入中…'));
     try {
       const mod = await loader();

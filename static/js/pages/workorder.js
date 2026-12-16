@@ -1,5 +1,5 @@
 import { get, post, put, patch } from '../api.js';
-import { chip, confirmBox, dialog, empty, fail, field, h, inp, sel, toast, woChip, dt } from '../ui.js';
+import { chip, confirmBox, dialog, empty, fail, field, h, inp, sel, toast, woChip, dt, phoneLink, navButtons } from '../ui.js';
 import { imgUrl, photoGrid, uploadPhotos } from '../photos.js';
 
 const NEXT = { scheduled: [['in_progress', '開始施工']], in_progress: [['waiting_material', '標記待料'], ['done', '完工']], waiting_material: [['in_progress', '恢復施工']] };
@@ -19,8 +19,9 @@ export default async function (root, ctx) {
       h('div.topbar', h('div', h('div.crumbs', h('a', { href: isTech ? '#/tech' : '#/cases/' + w.case.id }, isTech ? '我的工單' : w.case.case_no), ' › ', w.wo_no), h('h1', w.customer.name, ' ', woChip(w.status))), h('div.grow'),
         !isTech ? h('a.btn', { href: '#/cases/' + w.case.id }, '案件') : null),
       h('div.card', h('dl.kv', h('dt', '時間'), h('dd', (w.scheduled_date || '未排程') + ' ' + (w.scheduled_time || '')), h('dt', '地址'), h('dd', h('a', { href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(w.address.address), target: '_blank', rel: 'noopener' }, w.address.address)),
-        h('dt', '門禁'), h('dd', w.address.access_note || '—'), h('dt', '聯絡'), h('dd', w.address.contact_name || w.customer.contact || '—', ' ', w.address.contact_phone || w.customer.phone ? h('a', { href: 'tel:' + (w.address.contact_phone || w.customer.phone) }, w.address.contact_phone || w.customer.phone) : null),
+        h('dt', '門禁'), h('dd', w.address.access_note || '—'), h('dt', '聯絡'), h('dd', w.address.contact_name || w.customer.contact || '—', ' ', phoneLink(w.address.contact_phone || w.customer.phone)),
         h('dt', '備註'), h('dd', { style: 'white-space:pre-wrap' }, w.notes || '—'), h('dt', '材料'), h('dd', w.materials_ready ? '已備妥' : chip('尚未備妥', 'warn')))),
+      h('div.blk-m', { style: 'margin-bottom:10px' }, navButtons(w.address.address, w.address.contact_phone || w.customer.phone)),
       h('div.card', h('header', h('h2', '施工項目')), w.lines.map(l => h('div', { style: 'padding:8px 0;border-bottom:1px solid #eef1f4' }, h('div.row', h('b', { style: 'flex:1' }, l.name), h('span', l.qty + ' ' + l.unit), l.done ? chip('已完成', 'ok') : null),
         l.units.length ? h('div.small.muted', '機組：' + l.units.map(u => `${u.unit_type === 'outdoor' ? '外機' : '內機'}${u.location ? ' ' + u.location : ''} ${u.brand || ''}${u.model || ''}`).join('、')) : null, l.note ? h('div.small', l.note) : null))),
       statusBar(w, editable),
@@ -54,7 +55,7 @@ export default async function (root, ctx) {
   }
   function reportCard(w, editable) {
     const r = w.report;
-    return h('div.card', h('header', h('h2', '完工報告'), r ? h('a.btn.sm', { href: '#/print/report/' + id, target: '_blank' }, '預覽 / 列印') : null, editable ? h('button.btn.sm.pri', { onclick: () => reportDialog(w) }, r ? '編輯報告' : '建立報告') : null),
+    return h('div.card', h('header', h('h2', '完工報告'), r && !isTech ? h('a.btn.sm', { href: '#/print/report/' + id, target: '_blank' }, '預覽 / 列印') : null, editable ? h('button.btn.sm.pri', { onclick: () => reportDialog(w) }, r ? '編輯報告' : '建立報告') : null),
       r ? h('div', h('p', { style: 'white-space:pre-wrap' }, r.summary || '—'), r.advice ? h('p.muted', '建議：' + r.advice) : null, h('div.small.muted', `將給客戶看 ${r.photos.length} 張照片`)) : h('div.muted', '尚未建立。報告只會包含您挑選的照片，不會自動放入全部照片。'));
   }
   function reportDialog(w) {

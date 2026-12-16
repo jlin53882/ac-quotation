@@ -1,5 +1,5 @@
 import { del, download, get, patch, post, put } from '../api.js';
-import { chip, confirmBox, dialog, empty, fail, field, h, inp, sel, toast, val, dt } from '../ui.js';
+import { chip, confirmBox, dialog, empty, fail, field, h, inp, sel, respList, toast, val, dt } from '../ui.js';
 
 const ROLE = { admin: '管理者', staff: '行政 / 報價', tech: '技師', viewer: '檢視者' };
 const KEYS = [['company_name', '公司名稱'], ['company_phone', '電話'], ['company_address', '地址'], ['company_tax_id', '統一編號'], ['tax_rate', '預設營業稅率（0.05 = 5%）'], ['default_validity_days', '報價預設有效天數'], ['followup_months', '回訪提醒：幾個月沒服務'],
@@ -36,14 +36,16 @@ export default async function (root, ctx) {
   async function users() {
     const { items } = await get('/api/users');
     const wrap = h('div.card', h('header', h('h2', '使用者'), h('button.btn.pri', { onclick: () => userDialog() }, '＋ 新增使用者')),
-      h('table.t', h('thead', h('tr', ['帳號', '名稱', '角色', ''].map(t => h('th', t)))), h('tbody', items.map(u => h('tr', h('td', u.username), h('td', u.display_name), h('td', chip(ROLE[u.role] || u.role, u.role === 'admin' ? 'warn' : 'info')), h('td.right', h('button.btn.sm', { onclick: () => userDialog(u) }, '編輯')))))),
+      respList({ rows: items, head: ['帳號', '名稱', '角色', ''],
+        cells: (u) => [u.username, u.display_name, chip(ROLE[u.role] || u.role, u.role === 'admin' ? 'warn' : 'info'), { c: h('button.btn.sm', { onclick: () => userDialog(u) }, '編輯'), cls: '.right' }],
+        card: (u) => ({ top: u.username, badge: chip(ROLE[u.role] || u.role, u.role === 'admin' ? 'warn' : 'info'), title: u.display_name, foot: h('div.rc-line', h('button.btn.sm', { onclick: () => userDialog(u) }, '編輯')) }) }),
       h('div.small.muted', { style: 'margin-top:10px' }, '角色說明：管理者＝全部權限；行政/報價＝客戶、報價、排程、收款（不能管使用者與設定）；技師＝只看自己被指派的工單，看不到任何價格；檢視者＝唯讀。'));
     return wrap;
   }
   function userDialog(u) {
     const b = h('div', field('帳號', inp('username', u?.username, { disabled: !!u }), true), field('顯示名稱', inp('display_name', u?.display_name)), field('角色', sel('role', Object.entries(ROLE), u?.role || 'staff')),
       field(u ? '重設密碼（留空不變）' : '密碼（至少 8 碼）', inp('password', '', { type: 'password', autocomplete: 'new-password' }), !u));
-    dialog({ title: u ? '編輯使用者' : '新增使用者', body: b, actions: [u ? { label: '刪除', kind: 'danger', async onclick() { if (!await confirmBox('刪除使用者', '已有工單或案件紀錄的帳號無法刪除。', '刪除', 'danger')) return false; await del('/api/users/' + u.id); show(); } } : null,
+    dialog({ full: true, title: u ? '編輯使用者' : '新增使用者', body: b, actions: [u ? { label: '刪除', kind: 'danger', async onclick() { if (!await confirmBox('刪除使用者', '已有工單或案件紀錄的帳號無法刪除。', '刪除', 'danger')) return false; await del('/api/users/' + u.id); show(); } } : null,
       { label: '取消', onclick() { } }, { label: '儲存', kind: 'pri', async onclick() {
         const body = { display_name: val(b, 'display_name'), role: val(b, 'role') }; const pw = val(b, 'password');
         if (u) { if (pw) body.password = pw; await patch('/api/users/' + u.id, body); } else await post('/api/users', { ...body, username: val(b, 'username').trim(), password: pw });

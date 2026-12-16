@@ -1,5 +1,5 @@
 import { ApiError, download, get, patch, post, uuid } from '../api.js';
-import { chip, confirmBox, dialog, dt, empty, fail, field, h, inp, money, num, sel, stageChip, STAGE, todayStr, toast, val, vChip, woChip, day } from '../ui.js';
+import { chip, confirmBox, dialog, dt, empty, fail, field, h, inp, money, num, sel, stageChip, STAGE, respList, todayStr, toast, val, vChip, woChip, day, phoneLink, navButtons } from '../ui.js';
 import { photoGrid, uploadDialog } from '../photos.js';
 
 const STEPS = [['quoting', '報價'], ['awaiting', '客戶回覆'], ['to_schedule', '排程'], ['in_progress', '施工'], ['awaiting_payment', '收款'], ['closed', '結案']];
@@ -22,22 +22,42 @@ export default async function (root, ctx) {
     box.replaceChildren(
       h('div.topbar', h('div', h('div.crumbs', h('a', { href: '#/cases' }, '案件與報價'), ' › ', k.case_no),
         h('h1', k.title || '（未命名案件）', ' ', stageChip(k.stage), k.service_type ? chip(' ' + k.service_type, 'info') : null)), h('div.grow'),
-        open ? h('button.btn.w', { onclick: () => editCase(k) }, '編輯案件') : h('button.btn.w', { onclick: async () => { try { await post(`/api/cases/${id}/reopen`); reload(); } catch (e) { fail(e); } } }, '重新開啟'),
-        open && k.stage.key === 'ready_to_close' ? h('button.btn.pri.w', { onclick: () => closeCase(k) }, '結案') : null,
-        open && !['ready_to_close'].includes(k.stage.key) ? h('button.btn.w', { onclick: () => closeCase(k) }, '結案…') : null,
-        open ? h('button.btn.danger.w', { onclick: () => cancelCase(k) }, '取消案件') : null),
+        open ? h('button.hide-m.btn.w', { onclick: () => editCase(k) }, '編輯案件') : h('button.hide-m.btn.w', { onclick: async () => { try { await post(`/api/cases/${id}/reopen`); reload(); } catch (e) { fail(e); } } }, '重新開啟'),
+        open && k.stage.key === 'ready_to_close' ? h('button.hide-m.btn.pri.w', { onclick: () => closeCase(k) }, '結案') : null,
+        open && !['ready_to_close'].includes(k.stage.key) ? h('button.hide-m.btn.w', { onclick: () => closeCase(k) }, '結案…') : null,
+        open ? h('button.hide-m.btn.danger.w', { onclick: () => cancelCase(k) }, '取消案件') : null, k.stage.key === 'cancelled' && open ? null : actionMenu(k, open)),
       h('div.steps', STEPS.map(([key, t], i) => h('span.s' + (si === i ? '.now' : si > i ? '.done' : ''), (si > i ? '✓ ' : '') + t))),
+      open && k.allocation.some(a => a.remaining > 0) ? h('div.blk-m.w', { style: 'margin-bottom:10px' }, h('button.btn.g.w100', { type: 'button', onclick: () => woDialog(k) }, '＋ 建立工單')) : null,
       k.stage.key === 'cancelled' ? h('div.banner.bad', '此案件已取消。原因：' + (k.cancel_reason || '—')) : null,
       nextHint(k),
       h('div.grid2',
         h('div.card', h('header', h('h2', '客戶與地點')), h('dl.kv', h('dt', '客戶'), h('dd', h('a', { href: '#/customers/' + k.customer.id }, k.customer.name)),
-          h('dt', '電話'), h('dd', k.customer.phone || '—'), h('dt', '地址'), h('dd', h('a', { href: '#/equipment/' + k.address.id }, k.address.address)),
-          h('dt', '備註'), h('dd', k.address.access_note || '—'))),
+          h('dt', '電話'), h('dd', k.customer.phone ? phoneLink(k.customer.phone) : '—'), h('dt', '地址'), h('dd', h('a', { href: '#/equipment/' + k.address.id }, k.address.address)),
+          h('dt', '備註'), h('dd', k.address.access_note || '—')), h('div.blk-m', { style: 'margin-top:10px' }, navButtons(k.address.address, k.customer.phone))),
         h('div.card', h('header', h('h2', '需求說明')), h('p', { style: 'white-space:pre-wrap;margin:0' }, k.description || '—'), k.internal_note ? h('p.muted.small', '內部：' + k.internal_note) : null)),
-      quotesSection(k, open, base, baseAccepted), workSection(k, open), paySection(k, open), photoSection(k, open),
+      quotesSection(k, open, base, baseAccepted), fold('工單 / 施工', k.work_orders.length, workSection(k, open)), fold('收款', k.payments.length, paySection(k, open)), fold('案件照片 / 附件', (k.photos || []).length, photoSection(k, open)),
       timelineCard(k));
     const dv = ctx.query.get('deliver');
     if (dv) { ctx.query.delete('deliver'); history.replaceState(null, '', '#/cases/' + id); deliverDialog(Number(dv)); }
+  }
+
+  // 手機：次要區塊預設收合，摘要列顯示數量；桌面：維持展開、不顯示摘要列
+  // 次要區塊：用 class 控制收合（只有手機 CSS 會隱藏內容；桌面永遠展開，不需要監聽視窗縮放）
+  const foldOpen = new Map();   // 使用者在手機上展開過的區塊（重新載入後保留）
+  const fold = (title, n, card) => {
+    const d = h('div.fold' + (foldOpen.get(title) === true ? '' : '.collapsed'));
+    const btn = h('button.fold-sum', { type: 'button', 'aria-expanded': String(foldOpen.get(title) === true), onclick: () => {
+      const open = d.classList.contains('collapsed'); d.classList.toggle('collapsed', !open); foldOpen.set(title, open); btn.setAttribute('aria-expanded', String(open));
+    } }, title, h('span.muted', ` (${n})`));
+    d.append(btn, card); return d;
+  };
+  // 手機：案件操作收進「⋯」選單（桌面仍是原本的按鈕列；確認視窗不變）
+  function actionMenu(k, open) {
+    const items = open ? [['編輯案件', () => editCase(k)], ...(k.stage.key === 'ready_to_close' ? [['結案', () => closeCase(k), 'pri']] : [['結案…', () => closeCase(k)]]), ['取消案件', () => cancelCase(k), 'danger']]
+      : [['重新開啟', async () => { try { await post(`/api/cases/${id}/reopen`); reload(); } catch (e) { fail(e); } }]];
+    return h('button.btn.show-m.w', { type: 'button', 'aria-haspopup': 'dialog', onclick: () => {
+      const d = dialog({ title: '案件操作', body: h('div.menu', items.map(([t, fn, kind]) => h('button.btn' + (kind ? '.' + kind : ''), { type: 'button', onclick: () => { d.close(); fn(); } }, t))), actions: [] });
+    } }, '⋯ 操作');
   }
 
   function nextHint(k) {
@@ -49,7 +69,8 @@ export default async function (root, ctx) {
   const detailText = (t) => t.action === 'update' ? String(t.detail || '').split(',').map(f => FIELD[f] || f).join('、') : t.detail;
   function timelineCard(k) {
     const open = { v: false };
-    const body = h('div', { style: 'max-height:320px;overflow:auto;display:none' }, k.timeline.length ? h('table.t', h('tbody', k.timeline.map(t => h('tr', h('td.nowrap.muted.small', dt(t.at)), h('td.nowrap', ACT[t.action] || t.action), h('td.muted.small', detailText(t)))))) : empty('尚無紀錄'));
+    const body = h('div', { style: 'max-height:320px;overflow:auto;display:none' }, respList({ rows: k.timeline, none: '尚無紀錄', cells: (t) => [{ c: dt(t.at), cls: '.nowrap.muted.small' }, { c: ACT[t.action] || t.action, cls: '.nowrap' }, { c: detailText(t), cls: '.muted.small' }],
+      card: (t) => ({ top: dt(t.at), title: ACT[t.action] || t.action, sub: detailText(t) || null }) }));
     const btn = h('button.btn.sm.ghost', { onclick: () => { open.v = !open.v; body.style.display = open.v ? '' : 'none'; btn.textContent = open.v ? '收合' : '展開'; } }, '展開');
     return h('div.card', h('header', h('h2', `歷程（${k.timeline.length}）`), btn), body);
   }
@@ -75,10 +96,9 @@ export default async function (root, ctx) {
         h('div.grow', { style: 'flex:1' }), h('b.mono', money(v.status === 'draft' ? t.total : v.total_cached ?? t.total))),
       dec ? h('div.small', { style: 'margin:6px 0' }, dec.kind === 'accept' ? '✓ 客戶接受' : '✗ 客戶拒絕', dec.verbal ? '（口頭）' : '', ' ・', dec.channel || '—', ' ・發生於 ', dt(dec.occurred_at), dec.reason ? ' ・' + dec.reason : '', h('span.muted', '（記錄於 ' + dt(dec.recorded_at) + '）')) : null,
       h('details', h('summary.small.muted', { style: 'cursor:pointer' }, `明細 ${v.lines.length} 項`),
-        h('table.t', h('thead', h('tr', ['項目', '數量', '單價', '金額', '設備'].map((x, i) => h('th' + (i >= 1 && i <= 3 ? '.num' : ''), x)))),
-          h('tbody', v.lines.map(l => h('tr', h('td', l.name, l.state_reason ? h('div.small.muted', l.state_reason) : null), h('td.num', l.qty + ' ' + l.unit),
-            h('td.num', l.unit_price == null ? '—' : num(l.unit_price)), h('td.num', l.price_state === 'free' ? '免費' : l.price_state === 'included' ? '已包含' : l.amount == null ? '待估價' : num(l.amount)),
-            h('td.small.muted', (l.unit_ids || []).length ? l.unit_ids.length + ' 台' : ''))))),
+        respList({ rows: v.lines, numCols: [1, 2, 3], head: ['項目', '數量', '單價', '金額', '設備'],
+          cells: (l) => [[l.name, l.state_reason ? h('div.small.muted', l.state_reason) : null], l.qty + ' ' + l.unit, l.unit_price == null ? '—' : num(l.unit_price), l.price_state === 'free' ? '免費' : l.price_state === 'included' ? '已包含' : l.amount == null ? '待估價' : num(l.amount), { c: (l.unit_ids || []).length ? l.unit_ids.length + ' 台' : '', cls: '.small.muted' }],
+          card: (l) => ({ title: l.name, sub: l.state_reason || null, meta: [['數量', l.qty + ' ' + l.unit], ['單價', l.unit_price == null ? '—' : num(l.unit_price)], ['金額', l.price_state === 'free' ? '免費' : l.price_state === 'included' ? '已包含' : l.amount == null ? '待估價' : num(l.amount)], ...((l.unit_ids || []).length ? [['設備', l.unit_ids.length + ' 台']] : [])] }) }),
         h('div.small.muted', `小計 ${money(t.subtotal)} ・ 稅 ${money(t.tax)} ・ 總計 ${money(t.total)}（${{ exclusive: '未稅', inclusive: '含稅', exempt: '免稅' }[v.tax_mode]}）`)),
       h('div.row.w', { style: 'margin-top:8px' }, versionActions(k, q, v, last, open)));
     return body;
@@ -126,21 +146,24 @@ export default async function (root, ctx) {
   }
   function addendumDialog(k) {
     const why = h('input', { placeholder: '例：拆開後發現管線老化，需更換' });
-    dialog({ title: '追加報價', body: h('div', h('div.banner.info', '主報價已被客戶接受，不能再改。新增的項目請開追加單，客戶接受後才會加入應收。'), field('追加原因', why, true)),
+    dialog({ full: true, title: '追加報價', body: h('div', h('div.banner.info', '主報價已被客戶接受，不能再改。新增的項目請開追加單，客戶接受後才會加入應收。'), field('追加原因', why, true)),
       actions: [{ label: '取消', onclick() { } }, { label: '建立', kind: 'pri', async onclick() { if (!why.value.trim()) { toast('請填寫原因', 'err'); return false; }
         const q = await post(`/api/cases/${id}/quotes`, { kind: 'addendum', reason: why.value, lines: [] }, { idem: uuid() }); location.hash = '#/quote/' + q.version_id; } }] });
   }
 
   // ---------- 工單 ----------
   function workSection(k, open) {
+    const woAct = (w) => w.status === 'done' ? h('a.btn.sm', { href: '#/wo/' + w.id }, '報告') : (open && w.status !== 'cancelled' ? h('button.btn.sm.w', { onclick: () => woEditDialog(w) }, '編輯') : null);
     const rem = k.allocation.filter(a => a.remaining > 0);
     const sec = h('div.card', h('header', h('h2', '工單 / 施工'), open && rem.length ? h('button.btn.pri.w', { onclick: () => woDialog(k) }, '＋ 建立工單') : null));
-    if (k.allocation.length) sec.append(h('table.t', h('thead', h('tr', ['已接受項目', '報價單', '總數', '已派', '尚可派'].map((t, i) => h('th' + (i > 1 ? '.num' : ''), t)))),
-      h('tbody', k.allocation.map(a => h('tr', h('td', a.name), h('td.muted', a.quote_no), h('td.num', a.qty + ' ' + a.unit), h('td.num', a.allocated), h('td.num', a.remaining > 0 ? h('b', a.remaining) : '0'))))));
+    if (k.allocation.length) sec.append(respList({ rows: k.allocation, numCols: [2, 3, 4], head: ['已接受項目', '報價單', '總數', '已派', '尚可派'],
+      cells: (a) => [a.name, { c: a.quote_no, cls: '.muted' }, a.qty + ' ' + a.unit, a.allocated, a.remaining > 0 ? h('b', a.remaining) : '0'],
+      card: (a) => ({ top: a.quote_no, title: a.name, meta: [['總數', a.qty + ' ' + a.unit], ['已派', a.allocated], ['尚可派', a.remaining > 0 ? h('b', a.remaining) : '0']] }) }));
     else sec.append(h('div.muted', '客戶接受報價後，才能建立工單。'));
-    if (k.work_orders.length) sec.append(h('table.t', { style: 'margin-top:10px' }, h('thead', h('tr', ['工單', '日期', '技師', '狀態', ''].map(t => h('th', t)))),
-      h('tbody', k.work_orders.map(w => h('tr', h('td', h('a', { href: '#/wo/' + w.id }, w.wo_no)), h('td', (w.scheduled_date || '未排程') + ' ' + (w.scheduled_time || '')), h('td', w.tech_name || '—'),
-        h('td', woChip(w.status), w.materials_ready ? null : chip(' 材料未備', 'warn')), h('td.right', w.status === 'done' ? h('a.btn.sm', { href: '#/wo/' + w.id }, '報告') : (open && w.status !== 'cancelled' ? h('button.btn.sm', { onclick: () => woEditDialog(w) }, '編輯') : null)))))));
+    if (k.work_orders.length) sec.append(h('div', { style: 'margin-top:10px' }, respList({ rows: k.work_orders, head: ['工單', '日期', '技師', '狀態', ''],
+      cells: (w) => [h('a', { href: '#/wo/' + w.id }, w.wo_no), (w.scheduled_date || '未排程') + ' ' + (w.scheduled_time || ''), w.tech_name || '—', [woChip(w.status), w.materials_ready ? null : chip(' 材料未備', 'warn')], { c: woAct(w), cls: '.right' }],
+      card: (w) => ({ top: (w.scheduled_date || '未排程') + ' ' + (w.scheduled_time || ''), badge: woChip(w.status), title: h('a', { href: '#/wo/' + w.id }, w.wo_no), sub: '技師：' + (w.tech_name || '—'),
+        lines: w.materials_ready ? null : h('div.rc-line', chip('材料未備', 'warn')), foot: woAct(w) ? h('div.rc-line', woAct(w)) : null }) })));
     return sec;
   }
   async function woEditDialog(w) {
@@ -149,7 +172,7 @@ export default async function (root, ctx) {
     const tech = sel('tech', [['', '（未指派）'], ...techs.map(t => [t.id, t.display_name])], w.tech_id || '');
     const mat = h('input', { type: 'checkbox', checked: !!w.materials_ready, style: 'width:auto' }), notes = h('textarea', { placeholder: '現場注意事項（給技師看）' }, w.notes || '');
     notes.value = w.notes || '';
-    dialog({ title: `編輯工單 ${w.wo_no}`, body: h('div', h('div.grid3', field('施工日期', date), field('時間', time), field('技師', tech)), h('label.row', mat, '材料 / 設備已備妥'), field('備註', notes),
+    dialog({ full: true, title: `編輯工單 ${w.wo_no}`, body: h('div', h('div.grid3', field('施工日期', date), field('時間', time), field('技師', tech)), h('label.row', mat, '材料 / 設備已備妥'), field('備註', notes),
       h('div.small.muted', '要改派項目或數量，請取消這張工單後重新建立。')),
       actions: [{ label: '取消', onclick() { } }, { label: '儲存', kind: 'pri', async onclick() {
         const body = { tech_id: tech.value ? Number(tech.value) : null, materials_ready: mat.checked, notes: notes.value };
@@ -182,16 +205,18 @@ export default async function (root, ctx) {
     const sec = h('div.card', h('header', h('h2', '收款'), open && m.receivable > 0 ? h('button.btn.w', { onclick: () => payDialog(k, 'deposit') }, '收訂金 / 尾款') : null, open && m.paid > 0 ? h('button.btn.w', { onclick: () => payDialog(k, 'refund') }, '退款') : null),
       h('div.grid3', h('div', h('div.small.muted', '應收（客戶已接受的報價）'), h('b.mono', money(m.receivable))), h('div', h('div.small.muted', '已收'), h('b.mono', money(m.paid))), h('div', h('div.small.muted', '未收'), h('b.mono', { style: m.outstanding > 0 ? 'color:var(--warn)' : '' }, money(m.outstanding)))));
     if (m.items.length > 1) sec.append(h('div.small.muted', '組成：' + m.items.map(i => `${i.quote_no} ${money(i.total)}`).join(' ＋ ')));
-    if (k.payments.length) sec.append(h('table.t', { style: 'margin-top:10px' }, h('tbody', k.payments.map(p => h('tr', { style: p.voided ? 'opacity:.5;text-decoration:line-through' : '' },
-      h('td.nowrap', p.paid_at), h('td', { deposit: '訂金', final: '尾款', refund: '退款' }[p.kind]), h('td.num', (p.kind === 'refund' ? '-' : '') + money(p.amount)), h('td', p.method), h('td.muted.small', p.note),
-      h('td.right.w', p.kind !== 'refund' && !p.voided && open ? h('button.btn.sm.ghost', { onclick: async () => { const r = await promptReason('作廢這筆收款', '原因：', true); if (r) { try { await post(`/api/payments/${p.id}/void`, { reason: r }); reload(); } catch (e) { fail(e); } } } }, '作廢') : null))))));
+    const voidBtn = (p) => (p.kind !== 'refund' && !p.voided && open ? h('button.btn.sm.ghost.w', { onclick: async () => { const r = await promptReason('作廢這筆收款', '原因：', true); if (r) { try { await post(`/api/payments/${p.id}/void`, { reason: r }); reload(); } catch (e) { fail(e); } } } }, '作廢') : null);
+    const KIND = { deposit: '訂金', final: '尾款', refund: '退款' }, amt = (p) => (p.kind === 'refund' ? '-' : '') + money(p.amount);
+    if (k.payments.length) sec.append(h('div', { style: 'margin-top:10px' }, respList({ rows: k.payments, numCols: [2],
+      cells: (p) => [{ c: [p.paid_at, p.voided ? h('div.small', chip('已作廢', 'mute')) : null], cls: '.nowrap' }, KIND[p.kind], h('span', { style: p.voided ? 'opacity:.5;text-decoration:line-through' : '' }, amt(p)), p.method, { c: p.note, cls: '.muted.small' }, { c: voidBtn(p), cls: '.right' }],
+      card: (p) => ({ top: p.paid_at + (p.voided ? '（已作廢）' : ''), badge: h('b', { style: p.voided ? 'opacity:.5;text-decoration:line-through' : '' }, amt(p)), title: KIND[p.kind], sub: p.method || null, lines: p.note ? h('div.rc-line.muted.small', p.note) : null, foot: voidBtn(p) ? h('div.rc-line', voidBtn(p)) : null }) })));
     return sec;
   }
   function payDialog(k, kind0) {
     const kind = sel('kind', kind0 === 'refund' ? [['refund', '退款']] : [['deposit', '訂金'], ['final', '尾款']], kind0 === 'refund' ? 'refund' : (k.money.paid > 0 ? 'final' : 'deposit'));
     const amt = inp('amt', kind0 === 'refund' ? '' : k.money.outstanding, { type: 'number', min: 1, step: 1 }), meth = sel('m', ['現金', '轉帳', 'LINE Pay', '支票', '其他'], '現金'), when = inp('d', todayStr(), { type: 'date', max: todayStr() }), note = inp('n', '', { placeholder: kind0 === 'refund' ? '必填：退款原因' : '選填' });
     const key = uuid();
-    dialog({ title: kind0 === 'refund' ? '退款' : '登錄收款', body: h('div', h('div.small.muted', `未收 ${money(k.money.outstanding)}，已收 ${money(k.money.paid)}`), h('div.grid2', field('類型', kind), field('金額', amt, true)), h('div.grid2', field('方式', meth), field('日期', when)), field('備註', note, kind0 === 'refund')),
+    dialog({ full: true, title: kind0 === 'refund' ? '退款' : '登錄收款', body: h('div', h('div.small.muted', `未收 ${money(k.money.outstanding)}，已收 ${money(k.money.paid)}`), h('div.grid2', field('類型', kind), field('金額', amt, true)), h('div.grid2', field('方式', meth), field('日期', when)), field('備註', note, kind0 === 'refund')),
       actions: [{ label: '取消', onclick() { } }, { label: '登錄', kind: 'pri', async onclick() {
         await post(`/api/cases/${id}/payments`, { kind: kind.value, amount: Math.round(Number(amt.value)), method: meth.value, paid_at: when.value, note: note.value }, { idem: key }); toast('已登錄', 'ok'); reload();
       } }] });
@@ -205,7 +230,7 @@ export default async function (root, ctx) {
   // ---------- 案件操作 ----------
   async function editCase(k) {
     const t = inp('title', k.title), d = h('textarea', { name: 'description' }, k.description), n = h('textarea', { name: 'internal_note' }, k.internal_note), st = sel('service_type', ['', ...settings.service_types.split(',')], k.service_type);
-    dialog({ title: '編輯案件', body: h('div', field('服務類型', st), field('案件名稱', t), field('需求說明', d), field('內部備註', n)),
+    dialog({ full: true, title: '編輯案件', body: h('div', field('服務類型', st), field('案件名稱', t), field('需求說明', d), field('內部備註', n)),
       actions: [{ label: '取消', onclick() { } }, { label: '儲存', kind: 'pri', async onclick() { await patch('/api/cases/' + id, { title: t.value, description: d.value, internal_note: n.value, service_type: st.value }); reload(); } }] });
   }
   async function closeCase(k) {
@@ -213,7 +238,7 @@ export default async function (root, ctx) {
     const drafts = k.quotes.flatMap(q => q.versions.filter(v => v.status === 'draft').map(v => ({ q, v })));
     if (drafts.length) {
       const goOn = await confirmBox('還有草稿報價', h('div', h('p', `這個案件還有 ${drafts.length} 份草稿報價：`),
-        h('ul', drafts.map(({ q, v }) => h('li', h('a', { href: '#/quote/' + v.id }, `${q.quote_no} v${v.version_no}`)))),
+        h('ul', drafts.map(({ q, v }) => h('li', h('a', { href: '#/quote/' + v.id, onclick: (e) => e.currentTarget.closest('.ov')?.querySelector('footer button')?.click() }, `${q.quote_no} v${v.version_no}`)))),
         h('p', '請記得移除草稿，或編輯後發出成正式報價，再結案。草稿不會算進應收。')), '仍要結案', 'danger');
       if (!goOn) return;
     }

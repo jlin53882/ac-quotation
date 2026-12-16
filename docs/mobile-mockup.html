@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>手機版範本（討論用，非正式程式）</title>
+<style>
+:root{--pri:#0b6b8a;--dk:#123a52;--bg:#f4f7f9;--line:#dfe6ea;--ink:#16252e;--ink2:#5c6b75;--warn:#b45309;--ok:#15803d}
+*{box-sizing:border-box;margin:0}
+body{font:14px/1.5 system-ui,"Noto Sans TC","Microsoft JhengHei",sans-serif;background:#cfd8dd;color:var(--ink);padding:20px}
+h1{font-size:18px;margin-bottom:4px}.sub{color:#44525b;margin-bottom:18px;max-width:900px}
+.wall{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+.cap{font-weight:700;margin:0 0 6px 4px}.cap small{font-weight:400;color:#44525b;display:block;max-width:340px}
+.phone{width:360px;height:740px;background:var(--bg);border:9px solid #1b1f23;border-radius:34px;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.scroll{flex:1;overflow-y:auto;padding:12px 12px 8px}
+.top{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.top h2{font-size:20px;flex:1}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px;min-height:44px}
+.btn.o{background:#fff;color:var(--pri);border:1.5px solid var(--pri);width:100%}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.st{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.st b{display:block;font-size:22px;color:var(--pri);line-height:1.2}.st.w b{color:var(--warn)}.st span{color:var(--ink2);font-size:12px}
+.hd{display:flex;align-items:center;font-weight:700;margin-bottom:6px}.hd a{margin-left:auto;color:var(--pri);font-weight:600;font-size:13px}
+.muted{color:var(--ink2)}.small{font-size:12px}
+.inp{width:100%;min-height:44px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:0 12px;display:flex;align-items:center;color:#8a98a1;margin-bottom:8px}
+.sel{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.sel .inp{margin:0;color:var(--ink)}
+.chips{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:8px 14px;font-size:13px;min-height:36px}.chip.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.rc{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;position:relative}
+.rc .t{display:flex;justify-content:space-between;color:var(--ink2);font-size:12px}
+.rc .n{font-size:17px;font-weight:700;margin:2px 0}.rc .a{color:var(--pri);font-size:13px}
+.rc .m{display:grid;grid-template-columns:1fr 1fr;gap:6px;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.rc .m span{display:block;color:var(--ink2);font-size:12px}.rc .m b{font-size:15px}
+.badge{font-weight:700;font-size:12px}.b1{color:var(--pri)}.b2{color:var(--warn)}.b3{color:var(--ok)}
+.mini{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}.mini div{background:var(--bg);border-radius:10px;text-align:center;padding:8px 4px}.mini b{display:block;font-size:18px}.mini span{font-size:11px;color:var(--ink2)}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.days div{background:var(--bg);border-radius:10px;padding:6px 0;font-size:12px}.days b{display:block;font-size:16px}.days .on{background:#dcedf4}
+.todo{display:flex;align-items:center;min-height:44px;border-top:1px solid var(--line)}.todo:first-of-type{border-top:0}.todo i{margin-left:auto;color:var(--pri);font-style:normal;font-size:13px}
+.empty{color:var(--ink2);text-align:center;padding:10px 0;font-size:13px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}.cal div{padding:8px 0;border-radius:8px;font-size:13px;min-height:42px}.cal .h{font-size:12px;color:var(--ink2);min-height:0}
+.cal .on{background:var(--pri);color:#fff}.cal .o{color:#b6c1c8}.dot{display:block;height:6px;font-size:8px;line-height:6px;color:var(--pri);letter-spacing:1px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}.seg div{text-align:center;padding:10px;border-radius:10px;background:#fff;border:1px solid var(--line);font-weight:600}.seg .on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.nav{background:var(--dk);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px 10px}
+.nav div{color:#9fb6c4;text-align:center;font-size:11px;padding:6px 0;border-radius:10px;min-height:48px}.nav div span{display:block;font-size:18px;line-height:1.2}.nav .on{background:#1f5470;color:#fff}
+.sheet{position:absolute;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end}
+.sh{background:#fff;width:100%;border-radius:18px 18px 0 0;padding:14px}.sh .g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.sh .g div{border:1px solid var(--line);border-radius:12px;padding:12px;min-height:56px}
+.note{max-width:900px;margin-top:22px;background:#fff;border-radius:12px;padding:14px 18px}.note li{margin:4px 0 4px 18px}
+
+.steps{display:flex;gap:4px;margin:6px 0 10px}.steps span{flex:1;text-align:center;font-size:11px;padding:6px 0;border-radius:8px;background:#e6edf1;color:var(--ink2)}.steps .d{background:#d7ecdf;color:var(--ok)}.steps .c{background:var(--pri);color:#fff}
+.kv{display:grid;grid-template-columns:72px 1fr;gap:4px 8px;font-size:14px}.kv dt{color:var(--ink2)}.kv dd{margin:0;min-width:0}
+.fold{display:flex;align-items:center;min-height:48px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:0 14px;font-weight:700;margin-bottom:8px}.fold i{margin-left:auto;font-style:normal;color:var(--ink2);font-weight:400}
+.btn.g{background:#fff;color:var(--pri);border:1.5px solid var(--pri)}.btn.k{background:#fff;color:var(--ink);border:1px solid var(--line)}.btn.dg{background:#fff;color:#b91c1c;border:1px solid #f1c0c0}.btn.w100{width:100%}.btn.big{min-height:52px;font-size:16px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ln{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;background:#fff}.ln .h{display:flex;justify-content:space-between;font-weight:700}.ln .f{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px}.ln .f div{background:var(--bg);border-radius:8px;padding:6px 8px;font-size:12px;color:var(--ink2)}.ln .f b{display:block;color:var(--ink);font-size:14px}
+.tot{display:grid;grid-template-columns:1fr auto;gap:4px;font-size:14px}.tot b{text-align:right}.tot .big{font-size:18px;color:var(--pri)}
+.fl{display:block;margin-bottom:10px}.fl span{display:block;font-size:12px;color:var(--ink2);margin-bottom:3px}.fl .inp{margin:0;color:var(--ink)}
+.dlg{position:absolute;inset:0;background:#fff;display:flex;flex-direction:column;z-index:5}.dlg .hh{display:flex;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);font-weight:700;font-size:16px}.dlg .hh i{margin-left:auto;font-style:normal;font-size:22px}.dlg .bd{flex:1;overflow:auto;padding:14px}.dlg .ft{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 14px 14px;border-top:1px solid var(--line)}
+.tag{display:inline-block;font-size:11px;border-radius:6px;padding:1px 7px;background:#e6edf1;color:var(--ink2)}.tag.w{background:#fdecc8;color:var(--warn)}.tag.o{background:#d7ecdf;color:var(--ok)}
+.bars{display:flex;align-items:flex-end;gap:5px;height:70px;margin-top:6px}.bars div{flex:1;background:#9cc7d8;border-radius:4px 4px 0 0}
+.sep{margin:26px 0 10px;font-size:16px;font-weight:700}
+.bnav2{background:var(--dk);display:grid;grid-template-columns:repeat(2,1fr);padding:6px 4px 10px}
+.bnav2 div{color:#9fb6c4;text-align:center;font-size:11px;padding:6px 0;border-radius:10px;min-height:48px}.bnav2 div span{display:block;font-size:18px}.bnav2 .on{background:#1f5470;color:#fff}
+</style></head><body>
+<h1>手機版範本（討論用）</h1>
+<p class="sub">依 ChatGPT 的設計方向：資訊卡片、少量重點統計、欄位名稱常駐、底部導覽。全部是靜態示意，資料為虛構；確認方向後才會改進正式系統。</p>
+<div class="wall">
+
+<div><div class="cap">① 總覽<small>統計縮成 2×2；今日施工、未來 7 天、待辦事項依重要性排序</small></div>
+<div class="phone"><div class="scroll">
+<div class="top"><h2>營運總覽</h2><button class="btn">＋ 新增案件</button></div>
+<div class="muted small" style="margin:-6px 0 10px">2026 年 12 月 16 日・星期三</div>
+<div class="stats"><div class="st"><b>2</b><span>今日施工</span></div><div class="st"><b>1</b><span>待客戶回覆</span></div><div class="st"><b>0</b><span>已接受・待排程</span></div><div class="st w"><b>$9,000</b><span>未收款合計</span></div></div>
+<div class="card"><div class="hd">今日施工<a>查看排程 ›</a></div><div class="empty">今天沒有排定的施工</div></div>
+<div class="card"><div class="hd">未來 7 天<a>完整月曆 ›</a></div><div class="days"><div class="on">三<b>16</b>·</div><div>四<b>17</b>·</div><div>五<b>18</b>·</div><div>六<b>19</b>·</div><div>日<b>20</b>·</div><div>一<b>21</b>·</div><div>二<b>22</b>·</div></div></div>
+<div class="card"><div class="hd">待辦事項</div><div class="todo">待完成報價草稿<i>查看 ›</i></div><div class="todo">尚未建立設備資料<i>查看 ›</i></div><div class="todo">未收款案件<i>$9,000 ›</i></div><div class="todo">客戶保養回訪<i>查看 ›</i></div></div>
+</div><div class="nav"><div class="on"><span>▦</span>總覽</div><div><span>▤</span>案件</div><div><span>▣</span>排程</div><div><span>☺</span>客戶</div><div><span>≡</span>更多</div></div></div></div>
+
+<div><div class="cap">② 案件與報價<small>每筆一張卡：案號＋狀態、客戶、地址、需求、報價單、金額／施工日（欄位名稱常駐）。「尚未定價」≠ 0</small></div>
+<div class="phone"><div class="scroll">
+<div class="top"><h2>案件與報價</h2><button class="btn">＋ 新增</button></div>
+<div class="inp">🔍 搜尋案號 / 客戶 / 地址</div>
+<div class="sel"><div class="inp">全部階段 ▾</div><div class="inp">進行中 ▾</div></div>
+<div class="rc"><div class="t"><span>C-261215-L034</span><span class="badge b1">報價中</span></div><div class="n">測試客戶甲</div><div class="a">測試市示範區一路</div><div style="margin-top:4px">過年前冷氣優惠保養</div><div class="muted small">QT-034 v1 · 清洗</div><div class="m"><div><span>報價金額</span><b>尚未定價</b></div><div><span>施工日期</span><b>尚未排程</b></div></div></div>
+<div class="rc"><div class="t"><span>C-261215-L033</span><span class="badge b2">待施工</span></div><div class="n">測試客戶乙</div><div class="a">測試市示範區二路</div><div style="margin-top:4px">過年前冷氣優惠保養</div><div class="muted small">QT-033 v1 · 清洗</div><div class="m"><div><span>報價金額</span><b>NT$ 8,700</b></div><div><span>施工日期</span><b>12/28 09:00</b></div></div></div>
+<div class="rc"><div class="t"><span>C-261210-L020</span><span class="badge b3">已完工</span></div><div class="n">測試客戶丙</div><div class="a">測試市示範區三路</div><div class="m"><div><span>報價金額</span><b>NT$ 22,680</b></div><div><span>未收款</span><b style="color:var(--warn)">NT$ 9,000</b></div></div></div>
+</div><div class="nav"><div><span>▦</span>總覽</div><div class="on"><span>▤</span>案件</div><div><span>▣</span>排程</div><div><span>☺</span>客戶</div><div><span>≡</span>更多</div></div></div></div>
+
+<div><div class="cap">③ 客戶<small>卡片內三格小統計（服務地址／設備機組／歷史案件），最近服務日期</small></div>
+<div class="phone"><div class="scroll">
+<div class="top"><h2>客戶</h2><button class="btn">＋ 新增客戶</button></div>
+<div class="inp">🔍 搜尋姓名 / 電話 / 地址</div><div class="small muted" style="margin:0 0 8px">☐ 顯示已封存</div>
+<div class="rc"><div class="n">測試客戶甲 <span class="muted" style="float:right">›</span></div><div class="muted small">LINE 通話</div><div class="mini"><div><b>1 處</b><span>服務地址</span></div><div><b>0 台</b><span>設備機組</span></div><div><b>1 件</b><span>歷史案件</span></div></div><div class="small muted" style="margin-top:8px">🕘 最近服務：2026/08/30</div></div>
+<div class="rc"><div class="n">測試客戶乙 <span class="muted" style="float:right">›</span></div><div class="muted small">📞 0900-000-001（可直接撥打）</div><div class="mini"><div><b>1 處</b><span>服務地址</span></div><div><b>3 台</b><span>設備機組</span></div><div><b>2 件</b><span>歷史案件</span></div></div><div class="small muted" style="margin-top:8px">🕘 最近服務：2026/12/10</div></div>
+<div class="rc"><div class="n">測試客戶丙 <span class="muted" style="float:right">›</span></div><div class="muted small">LINE 通話</div><div class="mini"><div><b>2 處</b><span>服務地址</span></div><div><b>—</b><span>設備機組</span></div><div><b>0 件</b><span>歷史案件</span></div></div></div>
+</div><div class="nav"><div><span>▦</span>總覽</div><div><span>▤</span>案件</div><div><span>▣</span>排程</div><div class="on"><span>☺</span>客戶</div><div><span>≡</span>更多</div></div></div></div>
+
+<div><div class="cap">④ 設備與履歷<small>搜尋＋分段篩選；沒資料的客戶顯示「尚未建立設備」與明確的建立按鈕</small></div>
+<div class="phone"><div class="scroll">
+<div class="top"><h2>設備與履歷</h2></div>
+<div class="inp">🔍 搜尋客戶 / 地址 / 設備型號</div>
+<div class="chips"><span class="chip on">全部客戶</span><span class="chip">已建檔</span><span class="chip">待建檔</span></div>
+<div class="rc"><div class="n">測試客戶甲 <span class="badge b2" style="float:right;font-weight:600">尚未建立設備</span></div><div class="a">📍 測試市示範區一路</div><div class="mini" style="grid-template-columns:1fr 1fr"><div><b>0</b><span>設備系統</span></div><div><b>0</b><span>設備機組</span></div></div><div class="small muted" style="margin:8px 0">最近服務：2026/08/30</div><button class="btn o">＋ 建立設備資料</button></div>
+<div class="rc"><div class="n">測試客戶乙 <span class="muted" style="float:right">›</span></div><div class="muted small">測試市示範區二路</div><div class="small" style="margin:4px 0">2 組設備系統 ｜ 5 台機組</div><div style="border-top:1px solid var(--line);padding:8px 0"><b>客廳｜一對一</b><div class="muted small">室內機 ×1 · 室外機 ×1</div></div><div style="border-top:1px solid var(--line);padding:8px 0"><b>主臥、次臥｜一對二</b><div class="muted small">室內機 ×2 · 室外機 ×1</div></div></div>
+</div><div class="nav"><div><span>▦</span>總覽</div><div><span>▤</span>案件</div><div><span>▣</span>排程</div><div><span>☺</span>客戶</div><div class="on"><span>≡</span>更多</div></div></div></div>
+
+<div><div class="cap">⑤ 施工排程<small>月曆／清單切換；月曆格只放圓點；下方是選取日的工單與待排程清單</small></div>
+<div class="phone"><div class="scroll">
+<div class="top"><h2>施工排程</h2><button class="btn" style="background:#fff;color:var(--pri);border:1.5px solid var(--pri)">篩選</button></div>
+<div class="seg"><div class="on">月曆</div><div>清單</div></div>
+<div class="card"><div style="display:flex;align-items:center;margin-bottom:6px"><b style="flex:1;text-align:center;font-size:16px">2026 年 12 月</b><span class="chip" style="min-height:36px">今天</span></div>
+<div class="cal"><div class="h">一</div><div class="h">二</div><div class="h">三</div><div class="h">四</div><div class="h">五</div><div class="h">六</div><div class="h">日</div>
+<div class="o">30</div><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div><div>8</div><div>9</div><div>10</div><div>11</div><div>12</div><div>13</div><div>14</div><div>15</div><div class="on">16<span class="dot" style="color:#fff">●●</span></div><div>17</div><div>18</div><div>19</div><div>20<span class="dot">●</span></div><div>21</div><div>22</div><div>23</div><div>24</div><div>25</div><div>26</div><div>27<span class="dot">●</span></div><div>28<span class="dot">●●</span></div></div>
+<div class="small muted" style="margin-top:8px">● 已排程　● 施工中　● 已完工　● 材料未備</div></div>
+<div class="card"><div class="hd">12 月 16 日・星期三<a class="muted">2 筆工單</a></div>
+<div style="border-top:1px solid var(--line);padding:8px 0"><b>09:00　測試客戶乙</b> <span class="badge b1" style="float:right">已排程</span><div class="muted small">壁掛式清洗 ×3 · 技師：A</div></div>
+<div style="border-top:1px solid var(--line);padding:8px 0"><b>14:00　測試客戶丁</b> <span class="badge b2" style="float:right">施工中</span><div class="muted small">安裝 ×1 · 技師：B</div></div></div>
+<div class="card"><div class="hd">待排程 <span style="margin-left:auto;font-size:20px;color:var(--pri)">0 ▾</span></div><div class="muted small">目前沒有等待安排的施工工單</div></div>
+</div><div class="nav"><div><span>▦</span>總覽</div><div><span>▤</span>案件</div><div class="on"><span>▣</span>排程</div><div><span>☺</span>客戶</div><div><span>≡</span>更多</div></div></div></div>
+
+<div><div class="cap">⑥ 「更多」底部面板<small>設備、收款、報表、常用項目、設定、改密碼、登出；依角色顯示</small></div>
+<div class="phone"><div class="scroll" style="opacity:.5"><div class="top"><h2>營運總覽</h2></div><div class="stats"><div class="st"><b>2</b><span>今日施工</span></div><div class="st"><b>1</b><span>待客戶回覆</span></div></div></div>
+<div class="sheet"><div class="sh"><b>管理者</b> <span class="muted small">· 管理者</span><div class="g"><div>🛠 設備與履歷</div><div>💰 收款</div><div>📊 報表與提醒</div><div>📋 常用項目</div><div>⚙ 設定與匯入</div><div>🔑 改密碼</div><div style="color:#b91c1c">⎋ 登出</div></div></div></div>
+<div class="nav"><div><span>▦</span>總覽</div><div><span>▤</span>案件</div><div><span>▣</span>排程</div><div><span>☺</span>客戶</div><div class="on"><span>≡</span>更多</div></div></div></div>
+
+</div>
+<div class="sep">第二批：其餘頁面（依同一套設計語言延伸，供一併檢討）</div>
+<div class="wall">
+<div><div class="cap">⑦ 案件詳情<small>頂部：案號、狀態、進度條；次要動作收進「⋯ 操作」；客戶地址可點；工單／收款／照片預設收合，標題顯示筆數</small></div><div class="phone"><div class="scroll"><div class="small muted">案件與報價 › C-261216-003</div>
+<div class="top"><h2 style="font-size:18px">壁掛式清洗</h2><span class="tag o">已排程</span></div>
+<div class="steps"><span class="d">✓ 報價</span><span class="d">✓ 客戶回覆</span><span class="c">施工</span><span>收款</span><span>結案</span></div>
+<div class="row2" style="margin-bottom:10px"><button class="btn g">＋ 建立工單</button><button class="btn k">⋯ 操作</button></div>
+<div class="card"><div class="hd">客戶與地點</div><dl class="kv"><dt>客戶</dt><dd><b style="color:var(--pri)">測試客戶甲</b></dd><dt>電話</dt><dd><b style="color:var(--pri)">0900-000-001</b> <span class="tag">撥打</span></dd><dt>地址</dt><dd style="color:var(--pri)">測試縣測試市示範區一路二段十二號三樓（可導航）</dd></dl></div>
+<div class="card"><div class="hd">需求說明</div><div class="muted">冷氣清洗，客廳＋主臥，客人希望下午。</div></div>
+<div class="card"><div class="hd">報價 <a>＋ 追加報價</a></div><div class="rc" style="margin:0;border-color:#cfe3ea"><div class="t"><span>Q-261216-003 · 主報價</span><span class="badge b3">客戶已接受</span></div><div class="n" style="font-size:20px">NT$ 22,680</div><div class="muted small">有效至 2026-12-23 · 明細 1 項（含稅）</div><div class="row2" style="margin-top:8px"><button class="btn g">預覽 / 列印</button><button class="btn k">⋯ 更多</button></div></div></div>
+<div class="fold">工單 / 施工<i>(1) ▾</i></div><div class="fold">收款<i>(2) ▾</i></div><div class="fold">照片<i>(5) ▾</i></div><div class="fold">時間軸<i>▾</i></div></div><div class="nav"><div><span>▦</span>總覽</div><div class="on"><span>▤</span>案件</div><div><span>▣</span>排程</div><div><span>☺</span>客戶</div><div><span>≡</span>更多</div></div></div></div>
+<div><div class="cap">⑧ 報價編輯器<small>明細一列一張卡（欄位名稱常駐、輸入框 16px），所有欄位都保留；合計放在明細下方，不另做第二條固定列</small></div><div class="phone"><div class="scroll"><div class="small muted">案件 › Q-261216-004 v1（草稿）</div>
+<div class="top"><h2 style="font-size:18px">編輯報價</h2><span class="tag w">草稿</span></div>
+<div class="card"><label class="fl"><span>標題</span><div class="inp">過年前冷氣優惠保養</div></label><div class="row2"><label class="fl"><span>稅別</span><div class="inp">未稅 ▾</div></label><label class="fl"><span>有效至</span><div class="inp">2026-12-23</div></label></div></div>
+<div class="ln"><div class="h"><span>1. 壁掛式清洗</span><span class="muted">⋯</span></div><div class="f"><div>數量<b>12</b></div><div>單價<b>1,800</b></div><div>小計<b>21,600</b></div></div></div>
+<div class="ln"><div class="h"><span>2. 安裝 — 單價待確認</span><span class="muted">⋯</span></div><div class="f"><div>數量<b>1</b></div><div>單價<b style="color:var(--warn)">尚未定價</b></div><div>小計<b>—</b></div></div></div>
+<button class="btn g w100" style="margin-bottom:10px">＋ 新增明細　（從常用項目選）</button>
+<div class="card"><div class="tot"><span class="muted">小計</span><b>NT$ 21,600</b><span class="muted">稅 5%</span><b>NT$ 1,080</b><span>總計</span><b class="big">NT$ 22,680</b></div><div class="small muted" style="margin-top:6px">有 1 項尚未定價，未計入總計</div></div>
+<div class="row2"><button class="btn k">儲存草稿</button><button class="btn">發出報價</button></div><button class="btn dg w100" style="margin-top:8px">刪除草稿</button></div><div class="nav"><div><span>▦</span>總覽</div><div class="on"><span>▤</span>案件</div><div><span>▣</span>排程</div><div><span>☺</span>客戶</div><div><span>≡</span>更多</div></div></div></div>
+<div><div class="cap">⑨ 工單（現場施工）<small>現場最常用：地址一鍵導航、電話一鍵撥打、大按鈕改狀態；價格對技師不顯示</small></div><div class="phone"><div class="scroll"><div class="small muted">我的工單 › WO-0012</div>
+<div class="top"><h2 style="font-size:18px">測試客戶甲</h2><span class="tag">已排程</span></div>
+<div class="card"><dl class="kv"><dt>時間</dt><dd><b>12/16 09:00–12:00</b></dd><dt>地址</dt><dd>測試市示範區一路二段十二號三樓</dd><dt>門禁</dt><dd>管理室登記，7 樓電梯</dd><dt>聯絡</dt><dd>0900-000-001</dd></dl><div class="row2" style="margin-top:10px"><button class="btn g">📍 導航</button><button class="btn g">📞 撥打</button></div></div>
+<div class="card"><div class="hd">施工項目</div><div style="padding:6px 0;border-top:1px solid var(--line)">壁掛式清洗 ×12</div><div style="padding:6px 0;border-top:1px solid var(--line)">室外機清洗 ×1</div></div>
+<div class="card"><div class="hd">現場備註</div><div class="inp" style="min-height:70px;align-items:flex-start;padding-top:10px">輸入備註…</div></div>
+<div class="fold">照片<i>(0)　＋ 上傳 ▾</i></div>
+<button class="btn big w100">▶ 開始施工</button></div><div class="bnav2"><div class="on"><span>▤</span>我的工單</div><div><span>≡</span>更多</div></div></div></div>
+<div><div class="cap">⑩ 技師「我的工單」<small>技師只看到自己的工單與兩個導覽；今日優先、顯示時間與地址，不顯示價格</small></div><div class="phone"><div class="scroll"><div class="top"><h2>我的工單</h2></div>
+<div class="chips"><span class="chip on">今日 (2)</span><span class="chip">本週</span><span class="chip">已完成</span></div>
+<div class="rc"><div class="t"><span>09:00–12:00</span><span class="badge b1">已排程</span></div><div class="n">測試客戶甲</div><div class="a">測試市示範區一路二段十二號</div><div class="muted small" style="margin-top:4px">壁掛式清洗 ×12</div><div class="row2" style="margin-top:8px"><button class="btn g">導航</button><button class="btn">開始施工</button></div></div>
+<div class="rc"><div class="t"><span>14:00–16:00</span><span class="badge b2">施工中</span></div><div class="n">測試客戶丁</div><div class="a">測試市示範區四路</div><div class="muted small" style="margin-top:4px">安裝 ×1</div><div class="row2" style="margin-top:8px"><button class="btn g">導航</button><button class="btn">完工回報</button></div></div></div><div class="bnav2"><div class="on"><span>▤</span>我的工單</div><div><span>≡</span>更多</div></div></div></div>
+<div><div class="cap">⑪ 客戶詳情<small>頂部三格統計；編輯／新增地址收進「⋯ 更多」；地址與歷史案件用卡片</small></div><div class="phone"><div class="scroll"><div class="small muted">客戶 › 測試客戶甲</div>
+<div class="top"><h2>測試客戶甲</h2><button class="btn k">⋯ 更多</button></div>
+<div class="muted small" style="margin:-6px 0 8px">LINE 通話　·　備註：晚上才方便</div>
+<div class="mini" style="margin:0 0 10px"><div><b>1 處</b><span>服務地址</span></div><div><b>0 台</b><span>設備機組</span></div><div><b>1 件</b><span>歷史案件</span></div></div>
+<div class="card"><div class="hd">服務地址</div><div style="color:var(--pri)">測試縣測試市示範區一路二段十二號三樓</div><div class="small muted">尚未建立設備　<span style="color:var(--pri)">建立設備資料 ›</span></div></div>
+<div class="card"><div class="hd">歷史案件</div><div class="rc" style="margin:0"><div class="t"><span>C-261215-L034</span><span class="badge b1">報價中</span></div><div class="n">過年前冷氣優惠保養</div><div class="muted small">尚未定價 · 尚未排程</div></div></div></div><div class="nav"><div><span>▦</span>總覽</div><div><span>▤</span>案件</div><div><span>▣</span>排程</div><div class="on"><span>☺</span>客戶</div><div><span>≡</span>更多</div></div></div></div>
+<div><div class="cap">⑫ 新增案件<small>表單單欄、欄位標題常駐；完整地址在下拉下方預覽；主要按鈕整列滿版</small></div><div class="phone"><div class="scroll"><div class="top"><h2>新增案件報價</h2></div>
+<div class="card"><label class="fl"><span>客戶 *</span><div class="inp">測試客戶甲 ▾</div></label><label class="fl"><span>服務地址 *</span><div class="inp">一路二段十二號 ▾</div></label><div class="small muted" style="margin:-4px 0 10px">📍 測試縣測試市示範區一路二段十二號三樓</div>
+<div class="row2"><label class="fl"><span>服務類型</span><div class="inp">清洗 ▾</div></label><label class="fl"><span>來源</span><div class="inp">LINE ▾</div></label></div>
+<label class="fl"><span>需求說明</span><div class="inp" style="min-height:80px;align-items:flex-start;padding-top:10px">例：客廳＋主臥</div></label></div>
+<button class="btn big w100">建立案件，開始報價</button><button class="btn k w100" style="margin-top:8px">取消</button></div><div class="nav"><div><span>▦</span>總覽</div><div class="on"><span>▤</span>案件</div><div><span>▣</span>排程</div><div><span>☺</span>客戶</div><div><span>≡</span>更多</div></div></div></div>
+<div><div class="cap">⑬ 收款<small>上方兩格重點（應收／未收）；列表卡片，作廢收款淡化並標「已作廢」</small></div><div class="phone"><div class="scroll"><div class="top"><h2>收款</h2><button class="btn">＋ 登錄</button></div>
+<div class="stats"><div class="st"><b>NT$ 31,680</b><span>本月已收</span></div><div class="st w"><b>NT$ 9,000</b><span>未收款合計</span></div></div>
+<div class="chips"><span class="chip on">未收款案件</span><span class="chip">最近收款</span></div>
+<div class="rc"><div class="t"><span>C-261210-L020</span><span class="badge b2">未收</span></div><div class="n">測試客戶丙</div><div class="m"><div><span>應收</span><b>NT$ 22,680</b></div><div><span>未收</span><b style="color:var(--warn)">NT$ 9,000</b></div></div></div>
+<div class="rc" style="opacity:.55"><div class="t"><span>12/12 · 尾款</span><span class="badge">已作廢</span></div><div class="n" style="text-decoration:line-through">NT$ 5,000</div><div class="muted small">現金　· 備註：登錯案件</div></div></div><div class="nav"><div><span>▦</span>總覽</div><div><span>▤</span>案件</div><div><span>▣</span>排程</div><div><span>☺</span>客戶</div><div class="on"><span>≡</span>更多</div></div></div></div>
+<div><div class="cap">⑭ 報表與提醒<small>先看重點（月營收、待回訪），明細表改卡片；月份用橫向可捲的 chips</small></div><div class="phone"><div class="scroll"><div class="top"><h2>報表與提醒</h2></div>
+<div class="chips" style="flex-wrap:nowrap;overflow:auto"><span class="chip on">本月</span><span class="chip">上月</span><span class="chip">近 3 月</span><span class="chip">今年</span></div>
+<div class="stats"><div class="st"><b>NT$ 82,400</b><span>已收</span></div><div class="st"><b>12</b><span>完工件數</span></div></div>
+<div class="card"><div class="hd">每月已收</div><div class="bars"><div style="height:40%"></div><div style="height:65%"></div><div style="height:50%"></div><div style="height:90%"></div></div><div class="small muted" style="display:flex;justify-content:space-between"><span>9月</span><span>10月</span><span>11月</span><span>12月</span></div></div>
+<div class="card"><div class="hd">待保養回訪 <a>全部 ›</a></div><div class="todo"><span>測試客戶乙<div class="small muted">上次 2026/06/10</div></span><i>撥打 ›</i></div><div class="todo"><span>測試客戶戊<div class="small muted">上次 2026/05/22</div></span><i>撥打 ›</i></div></div></div><div class="nav"><div><span>▦</span>總覽</div><div><span>▤</span>案件</div><div><span>▣</span>排程</div><div><span>☺</span>客戶</div><div class="on"><span>≡</span>更多</div></div></div></div>
+<div><div class="cap">⑮ 常用項目<small>搜尋＋類別 chips；每項一張卡（名稱、單價、單位）；新增／編輯開全螢幕表單</small></div><div class="phone"><div class="scroll"><div class="top"><h2>常用項目</h2><button class="btn">＋ 新增</button></div>
+<div class="inp">🔍 搜尋項目名稱</div><div class="chips"><span class="chip on">全部</span><span class="chip">清洗</span><span class="chip">安裝</span><span class="chip">維修</span></div>
+<div class="rc"><div class="t"><span>清洗</span><span class="tag o">啟用</span></div><div class="n">壁掛式清洗</div><div class="m"><div><span>單價</span><b>NT$ 1,800</b></div><div><span>單位</span><b>台</b></div></div></div>
+<div class="rc"><div class="t"><span>安裝</span><span class="tag o">啟用</span></div><div class="n">冷氣標準安裝</div><div class="m"><div><span>單價</span><b style="color:var(--warn)">尚未定價</b></div><div><span>單位</span><b>式</b></div></div></div></div><div class="nav"><div><span>▦</span>總覽</div><div><span>▤</span>案件</div><div><span>▣</span>排程</div><div><span>☺</span>客戶</div><div class="on"><span>≡</span>更多</div></div></div></div>
+<div><div class="cap">⑯ 設定與匯入<small>使用者一人一張卡（角色、狀態、帳號）；匯入／備份獨立區塊，危險操作用紅框並二次確認</small></div><div class="phone"><div class="scroll"><div class="top"><h2>設定與匯入</h2></div>
+<div class="seg" style="grid-template-columns:repeat(3,1fr)"><div class="on" style="font-size:13px">使用者</div><div style="font-size:13px">匯入</div><div style="font-size:13px">系統</div></div>
+<div class="top" style="margin-bottom:6px"><b style="flex:1">使用者 (4)</b><button class="btn g" style="min-height:40px">＋ 新增</button></div>
+<div class="rc"><div class="t"><span>admin</span><span class="tag o">啟用</span></div><div class="n">管理者</div><div class="muted small">角色：管理者　· 最近登入 12/16 08:50</div></div>
+<div class="rc"><div class="t"><span>tech1</span><span class="tag o">啟用</span></div><div class="n">技師 A</div><div class="muted small">角色：技師</div><div class="row2" style="margin-top:8px"><button class="btn k">編輯</button><button class="btn dg">停用</button></div></div>
+<div class="rc"><div class="t"><span>view1</span><span class="tag">停用</span></div><div class="n">檢視者</div><div class="muted small">角色：檢視者</div></div></div><div class="nav"><div><span>▦</span>總覽</div><div><span>▤</span>案件</div><div><span>▣</span>排程</div><div><span>☺</span>客戶</div><div class="on"><span>≡</span>更多</div></div></div></div>
+<div><div class="cap">⑰ 全螢幕表單（編輯客戶）<small>所有新增／編輯改成手機全螢幕：標題列＋✕、內容可捲、底部固定「取消／儲存」</small></div><div class="phone"><div class="scroll" style="opacity:.4"><div class="top"><h2>客戶</h2></div></div><div class="dlg"><div class="hh">編輯客戶<i>×</i></div><div class="bd"><label class="fl"><span>姓名 *</span><div class="inp">測試客戶甲</div></label><label class="fl"><span>電話</span><div class="inp">0900-000-001</div></label><label class="fl"><span>聯絡方式備註</span><div class="inp">LINE 通話</div></label><label class="fl"><span>備註</span><div class="inp" style="min-height:90px;align-items:flex-start;padding-top:10px">晚上才方便</div></label><label class="small muted">☐ 封存此客戶</label></div><div class="ft"><button class="btn k">取消</button><button class="btn">儲存</button></div></div></div></div>
+<div><div class="cap">⑱ 排程篩選＋改期<small>篩選與改期都用底部面板，選項大、一次一件事</small></div><div class="phone"><div class="scroll" style="opacity:.45"><div class="top"><h2>施工排程</h2></div></div><div class="sheet"><div class="sh"><b style="font-size:16px">改期／換技師</b><div class="small muted">測試客戶乙 · 壁掛式清洗</div><label class="fl" style="margin-top:10px"><span>日期</span><div class="inp">2026-12-28</div></label><div class="row2"><label class="fl"><span>開始</span><div class="inp">09:00</div></label><label class="fl"><span>技師</span><div class="inp">技師 A ▾</div></label></div><div class="row2"><button class="btn k">取消</button><button class="btn">確定</button></div></div></div></div></div>
+<div><div class="cap">⑲ 狀態：載入中／空／錯誤<small>每個列表統一三種狀態，避免空白畫面被誤認為壞掉</small></div><div class="phone"><div class="scroll">
+<div class="top"><h2>案件與報價</h2></div><div class="inp">🔍 搜尋案號 / 客戶 / 地址</div>
+<div class="card"><div style="height:12px;width:40%;background:#e6edf1;border-radius:6px"></div><div style="height:18px;width:70%;background:#e6edf1;border-radius:6px;margin:8px 0"></div><div style="height:12px;width:55%;background:#e6edf1;border-radius:6px"></div></div>
+<div class="card"><div class="empty" style="padding:20px 0">🔎 找不到符合的案件<br><span class="small">換個關鍵字，或</span><br><button class="btn g" style="margin-top:8px">清除篩選</button></div></div>
+<div class="card" style="border-color:#f1c0c0"><div class="empty" style="color:#b91c1c;padding:16px 0">⚠ 載入失敗：網路連線中斷<br><button class="btn k" style="margin-top:8px">重試</button></div></div>
+</div><div class="nav"><div><span>▦</span>總覽</div><div class="on"><span>▤</span>案件</div><div><span>▣</span>排程</div><div><span>☺</span>客戶</div><div><span>≡</span>更多</div></div></div></div>
+</div>
+<div class="note"><b>和我目前已做的版本相比</b>
+<ul>
+<li>相同：單一 SPA、桌面表格 / 手機卡片共用同一份資料、底部導覽＋更多面板、欄位名稱常駐、「尚未定價」不等於 0。</li>
+<li>這份範本多出的設計：總覽的 2×2 統計與待辦清單、客戶卡內的三格小統計、設備頁的分段篩選（全部／已建檔／待建檔）、排程月曆格只放圓點。</li>
+<li>要先決定：總覽四張統計是否保留（你前面說「統計卡佔太多畫面」，範本把它縮成 2×2 小卡）；客戶與案件卡片要多少欄位才夠，不顯得擠。</li>
+</ul></div>
+</body></html>

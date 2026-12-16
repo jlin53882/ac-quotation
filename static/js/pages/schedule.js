@@ -34,12 +34,13 @@ export default async function (root, ctx) {
       h('div', h('a', { href: '#/cases/' + w.case_id }, h('b', w.customer.name)), ' ', chip(w.case.service_type || '', 'mute'), w.materials_ready || w.status === 'done' ? null : [' ', chip('材料未備', 'warn')],
         h('div.small.muted', w.address.address), h('div.small.muted.show-s', (w.tech_name || '未指派') + ' ・ ' + w.wo_no)),
       h('div.small.muted.hide-s', w.tech_name || '未指派'), h('div.small.muted.hide-s', w.wo_no),
-      h('div.nowrap', woChip(w.status), w.status === 'done' ? null : h('button.btn.sm.ghost', { title: '改期／換技師', onclick: () => schedDialog(w) }, '改期')));
+      h('div.nowrap', woChip(w.status), w.status === 'done' ? null : h('button.btn.sm.ghost.w', { title: '改期／換技師', onclick: () => schedDialog(w) }, '改期')));
   }
 
   function draw() {
+    syncFilterLabel();
     const all = visible().filter(w => w.scheduled_date.startsWith(monthKey()));
-    const bar = h('div.sch-bar', h('h2', `${S.y} 年 ${S.m + 1} 月`), h('span.grow'), h('span.small.muted', `共 ${all.length} 筆工單`));
+    const bar = h('div.sch-bar', h('button.btn.sch-nav.show-s', { 'aria-label': '上個月', onclick: () => go(-1) }, '‹'), h('h2', `${S.y} 年 ${S.m + 1} 月`), h('button.btn.sch-nav.show-s', { 'aria-label': '下個月', onclick: () => go(1) }, '›'), h('button.btn.show-s', { onclick: () => { S.y = now.getFullYear(); S.m = now.getMonth(); S.sel = todayKey; load(); } }, '本月'), h('span.grow'), h('span.small.muted', `共 ${all.length} 筆工單`));
     const legend = h('div.sch-legend', [['todo', '已排程'], ['doing', '施工中'], ['done', '已完工'], ['wait', '材料未備']].map(([k, t]) => h('span', h('i.sch-dot.c-' + k), t)));
     let main;
     if (S.view === 'month') {
@@ -49,8 +50,9 @@ export default async function (root, ctx) {
         const d = new Date(S.y, S.m, 1 - off + i), key = ymd(d), its = vis.filter(w => w.scheduled_date === key).sort(byTime);
         cells.push(h('div.sch-cell', { class: [d.getMonth() !== S.m ? 'out' : '', key === todayKey ? 'today' : '', key === S.sel ? 'sel' : ''].join(' '), onclick: () => { S.sel = key; draw(); } },
           h('span.sch-num', d.getDate()),
-          its.slice(0, 3).map(w => h('span.sch-ev.c-' + colorOf(w), ((w.scheduled_time || '').slice(0, 5) + ' ' + w.customer.name).trim())),
-          its.length > 3 ? h('div.small.muted', `+${its.length - 3} 筆`) : null));
+          its.slice(0, 3).map(w => h('span.sch-ev.hide-s.c-' + colorOf(w), ((w.scheduled_time || '').slice(0, 5) + ' ' + w.customer.name).trim())),
+          its.length > 3 ? h('div.small.muted.hide-s', `+${its.length - 3} 筆`) : null,
+          its.length ? h('div.sch-dots.show-s', its.slice(0, 3).map(w => h('i.sch-dot.c-' + colorOf(w))), h('span', its.length)) : null));
       }
       const its = vis.filter(w => w.scheduled_date === S.sel).sort(byTime), sd = new Date(S.sel);
       main = h('div', h('div.sch-mhead', ['一', '二', '三', '四', '五', '六', '日'].map(x => h('div', x))), h('div.sch-grid', cells),
@@ -81,10 +83,17 @@ export default async function (root, ctx) {
   }
   const techSel = sel('tech', [['', '全部技師'], ...techs.map(x => [String(x.id), x.display_name])], '', { onchange: (e) => { S.tech = e.target.value; draw(); } });
   const stSel = sel('st', [['', '全部狀態'], ['scheduled', '已排程'], ['in_progress', '施工中'], ['done', '已完工']], '', { onchange: (e) => { S.st = e.target.value; draw(); } });
+  techSel.classList.add('hide-s'); stSel.classList.add('hide-s');
+  const filterBtn = h('button.btn.show-s', { type: 'button', 'aria-haspopup': 'dialog', onclick: () => {
+    const t2 = sel('tech', [['', '全部技師'], ...techs.map(x => [String(x.id), x.display_name])], S.tech), s2 = sel('st', [['', '全部狀態'], ['scheduled', '已排程'], ['in_progress', '施工中'], ['done', '已完工']], S.st);
+    dialog({ title: '篩選', body: h('div', field('技師', t2), field('狀態', s2)), actions: [{ label: '清除', onclick() { S.tech = ''; S.st = ''; techSel.value = ''; stSel.value = ''; draw(); } },
+      { label: '套用', kind: 'pri', onclick() { S.tech = t2.value; S.st = s2.value; techSel.value = S.tech; stSel.value = S.st; draw(); } }] });
+  } }, '篩選');
+  const syncFilterLabel = () => { filterBtn.textContent = '篩選' + ((S.tech ? 1 : 0) + (S.st ? 1 : 0) ? ` (${(S.tech ? 1 : 0) + (S.st ? 1 : 0)})` : ''); };
   const seg = h('div.seg', [['month', '月曆'], ['list', '清單']].map(([v, t]) => h('button', { class: v === S.view ? 'on' : '', onclick: (e) => { S.view = v; seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.target)); draw(); } }, t)));
   const go = (n) => { const d = new Date(S.y, S.m + n, 1); S.y = d.getFullYear(); S.m = d.getMonth(); load(); };
-  root.append(h('div.topbar', h('h1', '施工排程'), seg, h('div.grow'), techSel, stSel,
-    h('button.btn', { onclick: () => go(-1) }, '← 上個月'), h('button.btn', { onclick: () => { S.y = now.getFullYear(); S.m = now.getMonth(); S.sel = todayKey; load(); } }, '本月'), h('button.btn', { onclick: () => go(1) }, '下個月 →')),
+  root.append(h('div.topbar', h('h1', '施工排程'), seg, h('div.grow'), techSel, stSel, filterBtn,
+    h('button.btn.hide-s', { onclick: () => go(-1) }, '← 上個月'), h('button.btn.hide-s', { onclick: () => { S.y = now.getFullYear(); S.m = now.getMonth(); S.sel = todayKey; load(); } }, '本月'), h('button.btn.hide-s', { onclick: () => go(1) }, '下個月 →')),
     h('div.sch-layout', body, side));
   await load();
 }

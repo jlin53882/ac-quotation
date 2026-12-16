@@ -21,7 +21,8 @@ const amountOf = (l) => l.price_state === 'priced' && l.unit_price !== '' && l.u
 export default async function (root, ctx) {
   const vid = Number(ctx.params[0]);
   const [data, settings, cat] = await Promise.all([get('/api/quote-versions/' + vid), get('/api/settings'), get('/api/catalog?active=1')]);
-  if (data.version.status !== 'draft') { ctx.go('cases/' + data.case.id); return; }
+  if (!ctx.alive()) return;
+  if (data.version.status !== 'draft' || ctx.user.role === 'viewer') { location.replace('#/cases/' + data.case.id); return; }   // 檢視者不進編輯器（replace：返回鍵不會繞回來）   // 檢視者不進編輯器
   const V = data.version;
   const units = settings.units.split(',').filter(Boolean);
   const S = {
@@ -85,6 +86,13 @@ export default async function (root, ctx) {
       const needReason = (l.price_state === 'free' || l.price_state === 'included') && !String(l.state_reason || '').trim();
       const bind = (k, extra = {}) => ({ value: l[k] ?? '', oninput: (e) => { l[k] = e.target.value; touch(); }, ...extra });
       const stateSel = sel('ps', [['priced', '定價'], ['unpriced', '待估價'], ['free', '免費'], ['included', '包含於其他項']], l.price_state, { onchange: (e) => { l.price_state = e.target.value; if (l.price_state !== 'priced') l.unit_price = ''; l.open = l.open || l.price_state === 'free' || l.price_state === 'included'; touch(); renderLines(); } });
+      // 交換兩行時，所有「包含於第 N 項」的引用要跟著換，否則關聯會指到別的項目
+      const swap = (a, b) => { [S.lines[a], S.lines[b]] = [S.lines[b], S.lines[a]]; S.lines.forEach(x => { if (x.included_in_line_no === a + 1) x.included_in_line_no = b + 1; else if (x.included_in_line_no === b + 1) x.included_in_line_no = a + 1; }); touch(); renderLines(); };
+      const up = () => swap(i, i - 1);
+      const down = () => swap(i, i + 1);
+      const del = () => { S.lines.splice(i, 1); S.lines.forEach(x => { if (x.included_in_line_no === i + 1) x.included_in_line_no = null; else if (x.included_in_line_no > i + 1) x.included_in_line_no--; }); touch(); renderLines(); };
+      // 複製「包含於」項目後需重新指定對象 → 自動展開讓使用者補
+      const dup = () => { const c = JSON.parse(JSON.stringify(l)); delete c.id; c.open = c.price_state === 'included'; if (c.included_in_line_no) c.included_in_line_no = null; S.lines.splice(i + 1, 0, c); S.lines.forEach((x, j) => { if (j !== i + 1 && x.included_in_line_no > i + 1) x.included_in_line_no++; }); touch(); renderLines(); };
       const tr = h('tr', h('td.muted', i + 1),
         h('td', { style: 'min-width:200px' }, h('input', bind('name', { placeholder: l.kind === 'adjustment' ? '折讓說明' : '項目名稱（例：分離式冷氣清洗）' }))),
         h('td', { style: 'width:70px' }, h('input', bind('qty', { type: 'number', min: '0.01', step: 'any' }))),
@@ -92,9 +100,13 @@ export default async function (root, ctx) {
         h('td', { style: 'width:110px' }, h('input', bind('unit_price', { type: 'number', step: '1', placeholder: l.price_state === 'priced' ? (l.kind === 'adjustment' ? '負數' : '單價') : '—', disabled: l.price_state !== 'priced' }))),
         h('td', { style: 'width:130px' }, l.kind === 'adjustment' ? chip('折讓', 'info') : stateSel), amt,
         h('td.nowrap', h('button.btn.sm.ghost', { title: needReason ? '請先填寫原因' : '更多設定', disabled: needReason, onclick: () => { l.open = !l.open; renderLines(); } }, (l.open || needReason) ? '收合' : '詳細'),
-          h('button.btn.sm.ghost', { disabled: i === 0, onclick: () => { [S.lines[i - 1], S.lines[i]] = [S.lines[i], S.lines[i - 1]]; touch(); renderLines(); } }, '↑'),
-          h('button.btn.sm.ghost', { disabled: i === S.lines.length - 1, onclick: () => { [S.lines[i + 1], S.lines[i]] = [S.lines[i], S.lines[i + 1]]; touch(); renderLines(); } }, '↓'),
-          h('button.btn.sm.ghost', { style: 'color:var(--bad)', onclick: () => { S.lines.splice(i, 1); S.lines.forEach(x => { if (x.included_in_line_no === i + 1) x.included_in_line_no = null; else if (x.included_in_line_no > i + 1) x.included_in_line_no--; }); touch(); renderLines(); } }, '✕')));
+          h('span.hide-m', h('button.btn.sm.ghost', { title: '複製', onclick: dup }, '複製'), h('button.btn.sm.ghost', { disabled: i === 0, onclick: up }, '↑'),
+            h('button.btn.sm.ghost', { disabled: i === S.lines.length - 1, onclick: down }, '↓'), h('button.btn.sm.ghost', { style: 'color:var(--bad)', onclick: del }, '✕')),
+          h('button.btn.sm.ghost.show-m', { type: 'button', 'aria-haspopup': 'dialog', onclick: () => {
+            const d = dialog({ title: `第 ${i + 1} 項　${l.name || ''}`, body: h('div.menu', [['複製此項', dup], ...(i > 0 ? [['上移', up]] : []), ...(i < S.lines.length - 1 ? [['下移', down]] : []), ['刪除此項', del, 'danger']]
+              .map(([t, fn, kind]) => h('button.btn' + (kind ? '.' + kind : ''), { type: 'button', onclick: () => { d.close(); fn(); } }, t))), actions: [] });
+          } }, '⋯')));
+      ['#', '項目', '數量', '單位', '單價', '價格狀態', '金額', ''].forEach((t, j) => { tr.children[j].dataset.label = t; });   // 手機卡片用的欄位名稱
       linesBox.append(tr);
       if (l.open || needReason) {
         const others = S.lines.map((x, j) => [j + 1, `第 ${j + 1} 項 ${x.name || ''}`]).filter(([n]) => n !== i + 1);
