@@ -1,5 +1,5 @@
 import { get, post, put, patch } from '../api.js';
-import { chip, confirmBox, dialog, empty, fail, field, h, inp, sel, toast, woChip, dt, phoneLink, navButtons } from '../ui.js';
+import { chip, confirmBox, dialog, empty, fail, field, h, inp, sel, toast, woChip, dt, phoneLink, navButtons, foldBlock } from '../ui.js';
 import { imgUrl, photoGrid, uploadPhotos } from '../photos.js';
 
 const NEXT = { scheduled: [['in_progress', '開始施工']], in_progress: [['waiting_material', '標記待料'], ['done', '完工']], waiting_material: [['in_progress', '恢復施工']] };
@@ -25,7 +25,7 @@ export default async function (root, ctx) {
       h('div.card', h('header', h('h2', '施工項目')), w.lines.map(l => h('div', { style: 'padding:8px 0;border-bottom:1px solid #eef1f4' }, h('div.row', h('b', { style: 'flex:1' }, l.name), h('span', l.qty + ' ' + l.unit), l.done ? chip('已完成', 'ok') : null),
         l.units.length ? h('div.small.muted', '機組：' + l.units.map(u => `${u.unit_type === 'outdoor' ? '外機' : '內機'}${u.location ? ' ' + u.location : ''} ${u.brand || ''}${u.model || ''}`).join('、')) : null, l.note ? h('div.small', l.note) : null))),
       statusBar(w, editable),
-      h('div.card', h('header', h('h2', '施工照片'), editable ? h('span.small.muted', '上傳後可在完工報告挑選給客戶看的照片') : null), editable ? uploadBar(w) : null, photoGrid(w.photos, { onChange: reload, canEdit: editable && w.status !== 'done' })),
+      foldBlock('施工照片', w.photos.length, h('div.card', h('header', h('h2', '施工照片'), editable ? h('span.small.muted', '上傳後可在完工報告挑選給客戶看的照片') : null), editable ? uploadBar(w) : null, photoGrid(w.photos, { onChange: reload, canEdit: editable && w.status !== 'done' }))),
       w.status === 'done' || w.report ? reportCard(w, editable) : null);
   }
   function statusBar(w, editable) {

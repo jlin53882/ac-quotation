@@ -80,6 +80,15 @@ def _fix_users(conn):
 def _ensure_user_cols(conn):
     if "must_change_pw" not in _cols(conn, "users"):
         conn.execute("ALTER TABLE users ADD COLUMN must_change_pw INTEGER NOT NULL DEFAULT 0")
+    if "active" not in _cols(conn, "users"):
+        conn.execute("ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
+    if "last_login_at" not in _cols(conn, "users"):
+        conn.execute("ALTER TABLE users ADD COLUMN last_login_at TIMESTAMP")
+
+
+def _ensure_case_cols(conn):
+    if "cases" in _tables(conn) and "source" not in _cols(conn, "cases"):
+        conn.execute("ALTER TABLE cases ADD COLUMN source TEXT NOT NULL DEFAULT ''")
 
 
 def _ensure_customer_cols(conn):
@@ -93,6 +102,23 @@ def _ensure_customer_cols(conn):
     conn.execute("CREATE INDEX IF NOT EXISTS ix_customers_phone ON customers(phone_norm)")
 
 
+def _ensure_additive_cols(conn):
+    """已是目前版本的資料庫：只補「新增欄位」（單一交易、冪等、不動既有資料）。"""
+    need = ("users" in _tables(conn) and not {"active", "last_login_at"} <= set(_cols(conn, "users"))) or \
+           ("cases" in _tables(conn) and "source" not in _cols(conn, "cases"))
+    if not need:
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        if "users" in _tables(conn):
+            _ensure_user_cols(conn)
+        _ensure_case_cols(conn)
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+
+
 def migrate(db_path: str):
     existed = os.path.exists(db_path) and os.path.getsize(db_path) > 0
     conn = sqlite3.connect(db_path, timeout=10, isolation_level=None)
@@ -104,6 +130,7 @@ def migrate(db_path: str):
             raise RuntimeError(f"資料庫版本 {_version(conn)} 比此程式（{SCHEMA_VERSION}）新，請升級程式，拒絕啟動以免覆寫規則")
         if _version(conn) == SCHEMA_VERSION:
             _fix_users(conn)
+            _ensure_additive_cols(conn)
             _refresh_triggers(conn)  # trigger 定義可能隨版本更新；DROP/CREATE 冪等
             return
         legacy = "quotes" in _tables(conn) and "case_id" not in _cols(conn, "quotes")
@@ -130,6 +157,7 @@ def migrate(db_path: str):
             _ensure_user_cols(conn)
             for stmt in _split(V2_DDL):
                 conn.execute(stmt)
+            _ensure_case_cols(conn)
             for stmt in _split_triggers(TRIGGERS):
                 conn.execute(stmt)
             if legacy:

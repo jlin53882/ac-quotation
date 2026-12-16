@@ -292,19 +292,31 @@ def _insert_unit(conn, address_id, system_id, u: UnitIn):
 
 
 @router.get("/addresses")
-def list_addresses(q: str = "", user: dict = Depends(staff_read)):
+def list_addresses(q: str = "", units: str = "", limit: int = 300, user: dict = Depends(staff_read)):
+    """units=with（有使用中機組）/ without（尚無）；q 可搜客戶、地址、標籤，以及機組品牌／型號／位置、系統名稱。"""
     conn = get_db()
     try:
+        limit = max(1, min(limit, 1000))
+        base = ("FROM addresses a JOIN customers c ON c.id=a.customer_id WHERE a.archived=0 AND c.is_deleted=0")
+        has_u = "EXISTS (SELECT 1 FROM units u WHERE u.address_id=a.id AND u.status='active')"
+        args = []
+        where = ""
+        if q.strip():
+            where += (" AND (a.address LIKE ? OR c.name LIKE ? OR a.label LIKE ? OR EXISTS (SELECT 1 FROM units u WHERE u.address_id=a.id "
+                      "AND (u.brand LIKE ? OR u.model LIKE ? OR u.location LIKE ?)) OR EXISTS (SELECT 1 FROM systems s WHERE s.address_id=a.id AND s.name LIKE ?))")
+            args += [f"%{q.strip()}%"] * 7
+        if units == "with":
+            where += f" AND {has_u}"
+        elif units == "without":
+            where += f" AND NOT {has_u}"
         sql = ("SELECT a.id,a.label,a.address,a.archived,c.id AS customer_id,c.name AS customer_name,"
                "(SELECT COUNT(*) FROM units u WHERE u.address_id=a.id AND u.status='active') AS unit_count,"
                "(SELECT COUNT(*) FROM systems s WHERE s.address_id=a.id AND s.status='active') AS system_count,"
+               "(SELECT GROUP_CONCAT(s.name, '、') FROM systems s WHERE s.address_id=a.id AND s.status='active') AS system_names,"
                "(SELECT MAX(w.scheduled_date) FROM work_orders w JOIN cases k ON k.id=w.case_id WHERE k.address_id=a.id AND w.status='done') AS last_service "
-               "FROM addresses a JOIN customers c ON c.id=a.customer_id WHERE a.archived=0 AND c.is_deleted=0")
-        args = []
-        if q.strip():
-            sql += " AND (a.address LIKE ? OR c.name LIKE ? OR a.label LIKE ?)"
-            args = [f"%{q.strip()}%"] * 3
-        return {"items": many(conn, sql + " ORDER BY c.name, a.id LIMIT 300", args)}
+               + base + where)
+        total = conn.execute("SELECT COUNT(*) n " + base + where, args).fetchone()["n"]
+        return {"items": many(conn, sql + " ORDER BY c.name, a.id LIMIT ?", [*args, limit]), "total": total}
     finally:
         conn.close()
 

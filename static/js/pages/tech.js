@@ -1,5 +1,5 @@
-import { get } from '../api.js';
-import { chip, chipBar, empty, h, navButtons, todayStr, woChip } from '../ui.js';
+import { get, post } from '../api.js';
+import { chip, chipBar, empty, fail, h, navButtons, todayStr, toast, woChip } from '../ui.js';
 
 export default async function (root, ctx) {
   const [{ items }, doneRes] = await Promise.all([get('/api/workorders?active=1'), get('/api/workorders?status=done&limit=10')]);
@@ -10,7 +10,9 @@ export default async function (root, ctx) {
     h('div.row', h('b', { style: 'flex:1;font-size:16px' }, w.customer.name), woChip(w.status)), h('div', (w.scheduled_date === t ? '今天 ' : (w.scheduled_date || '未排程') + ' ') + (w.scheduled_time || '')),
     h('div.muted', w.address.address), w.address.access_note ? h('div.small', '🔑 ' + w.address.access_note) : null, w.materials_ready ? null : chip('材料未備', 'warn'),
     h('div.small.muted', { style: 'margin-top:4px' }, w.lines.map(l => `${l.name}×${l.qty}`).join('、')),
-    h('div', { onclick: (e) => e.stopPropagation() }, navButtons(w.address.address, w.address.contact_phone || w.customer.phone)));
+    h('div', { onclick: (e) => e.stopPropagation() }, navButtons(w.address.address, w.address.contact_phone || w.customer.phone),
+      ctx.user.role === 'viewer' ? null : w.status === 'scheduled' ? h('button.btn.big.w100', { type: 'button', style: 'margin-top:8px', onclick: async (e) => { e.target.disabled = true; try { await post(`/api/workorders/${w.id}/status`, { status: 'in_progress' }); toast('已開始施工', 'ok'); w.status = 'in_progress'; draw(); } catch (err) { fail(err); e.target.disabled = false; } } }, '▶ 開始施工')
+        : w.status === 'in_progress' ? h('a.btn.pri.big.w100', { href: '#/wo/' + w.id, style: 'margin-top:8px', onclick: (e) => e.stopPropagation() }, '完工回報（確認項目與照片）') : null));
   const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const mon = new Date(); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7)); const nextMon = new Date(mon); nextMon.setDate(mon.getDate() + 7);   // 本週一 ～ 下週一（左閉右開，與排程頁週起算一致）
   const wkFrom = ymd(mon), wkTo = ymd(nextMon);

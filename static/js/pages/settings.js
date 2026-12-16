@@ -33,12 +33,16 @@ export default async function (root, ctx) {
       isAdmin ? h('button.btn.pri', { onclick: async () => { try { await put('/api/settings', Object.fromEntries(KEYS.map(([k]) => [k, val(form, k)]))); toast('已儲存', 'ok'); } catch (e) { fail(e); } } }, '儲存設定') : h('div.muted', '只有管理者可修改設定'));
     return form;
   }
+  const toggleBtn = (u) => u.id === ctx.user.id ? null : h('button.btn.sm' + (u.active ? '.danger' : ''), { onclick: async () => {
+    if (u.active && !await confirmBox('停用帳號', `「${u.display_name || u.username}」會立刻被登出，之後不能登入（資料與紀錄保留，可再啟用）。`, '停用', 'danger')) return;
+    try { await patch('/api/users/' + u.id, { active: !u.active }); toast(u.active ? '已停用' : '已啟用', 'ok'); show(); } catch (e) { fail(e); } } }, u.active ? '停用' : '啟用');
   async function users() {
     const { items } = await get('/api/users');
     const wrap = h('div.card', h('header', h('h2', '使用者'), h('button.btn.pri', { onclick: () => userDialog() }, '＋ 新增使用者')),
-      respList({ rows: items, head: ['帳號', '名稱', '角色', ''],
-        cells: (u) => [u.username, u.display_name, chip(ROLE[u.role] || u.role, u.role === 'admin' ? 'warn' : 'info'), { c: h('button.btn.sm', { onclick: () => userDialog(u) }, '編輯'), cls: '.right' }],
-        card: (u) => ({ top: u.username, badge: chip(ROLE[u.role] || u.role, u.role === 'admin' ? 'warn' : 'info'), title: u.display_name, foot: h('div.rc-line', h('button.btn.sm', { onclick: () => userDialog(u) }, '編輯')) }) }),
+      respList({ rows: items, head: ['帳號', '名稱', '角色', '狀態', '最近登入', ''],
+        cells: (u) => [u.username, u.display_name, chip(ROLE[u.role] || u.role, u.role === 'admin' ? 'warn' : 'info'), u.active ? chip('啟用', 'ok') : chip('已停用', 'mute'), { c: u.last_login_at ? u.last_login_at.slice(0, 16) : '從未登入', cls: '.muted' }, { c: h('div.nowrap', h('button.btn.sm', { onclick: () => userDialog(u) }, '編輯'), ' ', toggleBtn(u)), cls: '.right' }],
+        card: (u) => ({ top: u.username, badge: u.active ? chip('啟用', 'ok') : chip('已停用', 'mute'), title: u.display_name, meta: [['角色', ROLE[u.role] || u.role], ['最近登入', u.last_login_at ? u.last_login_at.slice(0, 16) : '從未登入']],
+          foot: h('div.rc-line.row2', h('button.btn.sm', { onclick: () => userDialog(u) }, '編輯'), toggleBtn(u)) }) }),
       h('div.small.muted', { style: 'margin-top:10px' }, '角色說明：管理者＝全部權限；行政/報價＝客戶、報價、排程、收款（不能管使用者與設定）；技師＝只看自己被指派的工單，看不到任何價格；檢視者＝唯讀。'));
     return wrap;
   }
@@ -69,7 +73,9 @@ export default async function (root, ctx) {
       } catch (er) { fail(er); }
     } });
     return h('div', h('div.card', h('header', h('h2', '匯入客戶（CSV）')), h('p.muted', '欄位：客戶名稱（必填）、電話、聯絡人、Email、地址。以電話判斷重複，重複的會略過。會先預覽，確認後才寫入。'), file, out),
-      h('div.card', h('header', h('h2', '匯出')), h('button.btn', { onclick: () => download('/api/export/customers.csv', 'customers.csv').catch(fail) }, '下載客戶 CSV')));
+      h('div.card', h('header', h('h2', '匯出')), h('div.row', h('button.btn', { onclick: () => download('/api/export/customers.csv', 'customers.csv').catch(fail) }, '下載客戶 CSV'),
+        isAdmin ? h('button.btn', { onclick: () => download('/api/backup', 'ac-quotation-backup-' + new Date().toISOString().slice(0, 10) + '.db').then(() => toast('備份已下載', 'ok')).catch(fail) }, '下載資料庫備份') : null),
+        isAdmin ? h('div.small.muted', { style: 'margin-top:8px' }, '資料庫備份包含全部客戶與報價資料（不含照片檔案），請妥善保管，勿傳到公開位置。') : null));
   }
   root.append(h('div.topbar', h('h1', '設定與匯入')), bar, body);
   drawTabs(); await show();

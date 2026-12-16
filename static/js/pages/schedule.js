@@ -1,5 +1,5 @@
 import { get, patch } from '../api.js';
-import { chip, dialog, empty, field, h, inp, sel, toast, woChip } from '../ui.js';
+import { chip, dialog, foldBlock, empty, field, h, inp, sel, toast, woChip } from '../ui.js';
 
 const WD = ['日', '一', '二', '三', '四', '五', '六'];
 const pad = (n) => String(n).padStart(2, '0');
@@ -67,16 +67,16 @@ export default async function (root, ctx) {
     const un = S.un, done = all.filter(w => w.status === 'done').length, nm = all.filter(w => !w.materials_ready && w.status !== 'done').length;
     const techCount = techs.map(t => `${t.display_name}：${all.filter(w => w.tech_id === t.id).length} 筆`);
     side.replaceChildren(
-      h('div.card', h('header', h('h2', '待排程'), chip(String(un.pending_workorders.length), 'warn')),
+      foldBlock('待排程', un.pending_workorders.length + un.cases_with_remaining.length, h('div.card', h('header', h('h2', '待排程'), chip(String(un.pending_workorders.length), 'warn')),
         un.pending_workorders.map(w => h('div.row', { style: 'padding:6px 0;border-bottom:1px solid #eef1f4' }, h('div', { style: 'flex:1' }, h('b', w.customer.name), h('div.small.muted', w.wo_no + ' ' + w.address.address)),
           h('button.btn.sm.w', { onclick: () => schedDialog(w) }, '排程'))),
         un.cases_with_remaining.length ? [h('div.small.muted', { style: 'margin-top:8px' }, '已接受、還有項目沒派工的案件：'), un.cases_with_remaining.map(k => h('div.row', { style: 'padding:6px 0' }, h('a', { href: '#/cases/' + k.id, style: 'flex:1' }, k.customer_name + ' — ' + (k.title || k.case_no)), chip(k.remaining_lines + ' 項', 'warn')))] : null,
-        !un.pending_workorders.length && !un.cases_with_remaining.length ? empty('沒有待排程的項目') : null),
+        !un.pending_workorders.length && !un.cases_with_remaining.length ? empty('沒有待排程的項目') : null)),
       h('div.card', h('header', h('h2', '本月摘要')), h('div.small.muted', { style: 'line-height:1.9' }, `已完工 ${done} ／ 共 ${all.length}`, h('br'), `材料未備 ${nm} 筆`, techCount.map(t => [h('br'), t]))));
   }
 
   function schedDialog(w) {
-    const d = inp('d', w.scheduled_date || '', { type: 'date' }), t = inp('t', w.scheduled_time || '', { type: 'time' }), tech = sel('tech', [['', '（未指派）'], ...techs.map(x => [x.id, x.display_name])], w.tech_id || '');
+    const d = inp('d', w.scheduled_date || '', { type: 'date' }), t = inp('t', w.scheduled_time || '', { type: 'time' }), tech = sel('tech', [['', '（未指派）'], ...(w.tech_id && !techs.some(x => x.id === w.tech_id) ? [[w.tech_id, (w.tech_name || '原技師') + '（已停用）']] : []), ...techs.map(x => [x.id, x.display_name])], w.tech_id || '');
     dialog({ title: `排程 ${w.wo_no}`, body: h('div', h('p.muted', w.customer.name + ' ・ ' + w.address.address), h('div.grid3', field('日期', d, true), field('時間', t), field('技師', tech))),
       actions: [{ label: '取消', onclick() { } }, { label: '儲存', kind: 'pri', async onclick() { if (!d.value) { toast('請選擇日期', 'err'); return false; }
         await patch('/api/workorders/' + w.id, { scheduled_date: d.value, scheduled_time: t.value, tech_id: tech.value ? Number(tech.value) : null }); toast('已排程', 'ok'); load(); } }] });

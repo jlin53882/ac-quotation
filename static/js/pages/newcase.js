@@ -1,5 +1,5 @@
 import { ApiError, get, post, uuid } from '../api.js';
-import { confirmBox, dialog, fail, field, h, inp, sel, toast, val } from '../ui.js';
+import { SOURCES, confirmBox, dialog, fail, field, h, inp, sel, toast, val } from '../ui.js';
 
 export default async function (root, ctx) {
   const settings = await get('/api/settings');
@@ -73,7 +73,7 @@ export default async function (root, ctx) {
         aid = (await post(`/api/customers/${cid}/addresses`, { address, access_note: val(form, 'anote') })).id;
       } else aid = Number(sv.value);
     }
-    const c = await post('/api/cases', { customer_id: cid, address_id: aid, service_type: val(form, 'stype'), title: val(form, 'title'), description: val(form, 'desc') }, { idem: idem.case });
+    const c = await post('/api/cases', { customer_id: cid, address_id: aid, service_type: val(form, 'stype'), source: val(form, 'source'), title: val(form, 'title'), description: val(form, 'desc') }, { idem: idem.case });
     if (startQuote) {
       const q = await post(`/api/cases/${c.id}/quotes`, { lines: [] }, { idem: idem.quote });
       location.hash = '#/quote/' + q.version_id;
@@ -85,7 +85,8 @@ export default async function (root, ctx) {
     h('h2', '1. 客戶'), pickBox, h('div', { style: 'height:14px' }),
     h('h2', '2. 服務地址'), addrBox, h('div', { style: 'height:14px' }),
     h('h2', '3. 這次要做什麼'),
-    h('div.grid2', field('服務類型', sel('stype', [['', '（未分類）'], ...types], '')), field('案件名稱', inp('title', '', { placeholder: '例：客廳、主臥冷氣清洗' }))),
+    h('div.grid2', field('服務類型', sel('stype', [['', '（未分類）'], ...types], '')), field('來源', sel('source', [['', '（未填）'], ...SOURCES.map(x => [x, x])], ''))),
+    field('案件名稱', inp('title', '', { placeholder: '例：客廳、主臥冷氣清洗' })),
     field('需求說明', h('textarea', { name: 'desc', placeholder: '客戶描述的狀況、希望的時間…' })),
     h('div.row.cta', h('button.btn.pri', { onclick: go(true) }, '建立並開始報價'), h('button.btn', { onclick: go(false) }, '只建立案件（稍後報價）'), h('a.btn.ghost', { href: '#/cases' }, '取消')));
   root.append(h('div.topbar', h('div', h('div.crumbs', '案件與報價'), h('h1', '新增案件'))), form);

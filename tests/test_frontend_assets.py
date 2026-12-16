@@ -87,3 +87,20 @@ def test_parse_phone():
     assert r.returncode == 0, r.stderr[:300]
     assert json.loads(r.stdout) == ["tel:0912345678", "tel:+886223456789", "tel:0223456789;ext=123", "tel:0223456789;ext=123", "tel:0223456789;ext=123",
                                     None, None, None, None, None, None, None, None, "tel:+886912345678", "tel:+886912345678", "tel:+886912345678"]
+
+
+def test_ui_v3_shared_pieces():
+    """UI v3：全域搜尋、側欄圖示軌、案件雙欄、下一步橫幅等共用元件存在且互相接上。"""
+    root = Path(__file__).resolve().parent.parent / "static"
+    rd = lambda p: (root / p).read_text(encoding="utf-8")
+    css = re.sub(r"\s+", "", rd("css/app.css"))
+    assert "@media(min-width:821px)and(max-width:1100px)" in css and "#side:hover" in css          # 圖示軌
+    assert ".case-grid" in css and "grid-template-columns:minmax(0,1fr)340px" in css                # 案件詳情雙欄
+    assert ":where(a,button,input,select,textarea,[tabindex]):focus-visible" in css                # 焦點框
+    assert 'id="gbar"' in rd("index.html") and "initGlobalSearch" in rd("js/app.js")
+    gs = rd("js/gsearch.js")
+    assert "/api/customers?q=" in gs and "/api/cases?q=" in gs and "/api/addresses?limit=6&q=" in gs
+    ui = rd("js/ui.js")
+    for name in ("export function relDay", "export function progressBar", "export function nextBanner", "rowActions"):
+        assert name in ui
+    assert "nextBanner(" in rd("js/pages/case.js") and "?do=" in rd("js/pages/cases.js") and "doq === 'pay'" in rd("js/pages/case.js")

@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS users (
     display_name TEXT NOT NULL DEFAULT '',
     role TEXT NOT NULL DEFAULT 'staff',
     must_change_pw INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    last_login_at TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -121,6 +123,7 @@ CREATE TABLE IF NOT EXISTS cases (
     title TEXT NOT NULL DEFAULT '',
     description TEXT NOT NULL DEFAULT '',
     internal_note TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed','cancelled')),
     cancel_reason TEXT NOT NULL DEFAULT '',
     owner_id INTEGER REFERENCES users(id),

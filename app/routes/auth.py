@@ -32,6 +32,7 @@ class UserPatch(BaseModel):
     display_name: str | None = None
     role: str | None = None
     password: str | None = Field(default=None, min_length=8)
+    active: bool | None = None
 
 
 @router.post("/auth/login")
@@ -69,7 +70,7 @@ def list_users(user: dict = Depends(admin)):
     from app.database import get_db
     conn = get_db()
     try:
-        return {"items": many(conn, "SELECT id,username,display_name,role,created_at FROM users ORDER BY id")}
+        return {"items": many(conn, "SELECT id,username,display_name,role,active,last_login_at,created_at FROM users ORDER BY id")}
     finally:
         conn.close()
 
@@ -82,7 +83,7 @@ def list_techs(user: dict = Depends(any_user)):
     from app.database import get_db
     conn = get_db()
     try:
-        return {"items": many(conn, "SELECT id,display_name,username FROM users WHERE role IN ('tech','staff','admin') ORDER BY role='tech' DESC, id")}
+        return {"items": many(conn, "SELECT id,display_name,username FROM users WHERE role IN ('tech','staff','admin') AND active=1 ORDER BY role='tech' DESC, id")}
     finally:
         conn.close()
 
@@ -107,14 +108,23 @@ def patch_user(uid: int, req: UserPatch, user: dict = Depends(admin)):
         u = one(conn, "SELECT * FROM users WHERE id=?", (uid,))
         if not u:
             raise HTTPException(status_code=404, detail="使用者不存在")
+        if req.role is not None and req.role not in ROLES:
+            raise HTTPException(status_code=422, detail="角色不正確")
+        # 修改後的「角色＋啟用」組合，仍要有至少一位『啟用中的管理者』（同一交易內檢查，兩種修改合併也算）
+        new_role = req.role if req.role is not None else u["role"]
+        new_active = bool(u["active"]) if req.active is None else req.active
+        if u["role"] == "admin" and u["active"] and not (new_role == "admin" and new_active):
+            if conn.execute("SELECT COUNT(*) c FROM users WHERE role='admin' AND active=1 AND id<>?", (uid,)).fetchone()["c"] < 1:
+                raise HTTPException(status_code=409, detail="至少要保留一位啟用中的管理者")
         if req.role is not None:
-            if req.role not in ROLES:
-                raise HTTPException(status_code=422, detail="角色不正確")
-            if u["role"] == "admin" and req.role != "admin":
-                n = conn.execute("SELECT COUNT(*) c FROM users WHERE role='admin'").fetchone()["c"]
-                if n <= 1:
-                    raise HTTPException(status_code=409, detail="至少要保留一位管理者")
             conn.execute("UPDATE users SET role=? WHERE id=?", (req.role, uid))
+        if req.active is not None and bool(u["active"]) != req.active:
+            if not req.active:
+                if uid == user["id"]:
+                    raise HTTPException(status_code=409, detail="不能停用自己")
+                conn.execute("DELETE FROM sessions WHERE user_id=?", (uid,))   # 停用＝立刻登出
+            conn.execute("UPDATE users SET active=? WHERE id=?", (1 if req.active else 0, uid))
+            audit(conn, user, "user", uid, "activate" if req.active else "deactivate", u["username"])
         if req.display_name is not None:
             conn.execute("UPDATE users SET display_name=? WHERE id=?", (req.display_name, uid))
         if req.password:

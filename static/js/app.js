@@ -1,6 +1,7 @@
 // 外殼：導覽列、hash 路由、頁面生命週期
 import { getLeaveGuard, setLeaveGuard } from './guard.js';
 import { get, me, post, put } from './api.js';
+import { initGlobalSearch } from './gsearch.js';
 import { confirmBox, dialog, fail, field, h, inp, syncNoscroll, toast } from './ui.js';
 
 if (!localStorage.getItem('token')) location.href = '/login.html';
@@ -42,7 +43,7 @@ let token = 0;
 function buildNav(active) {
   const items = user.role === 'tech' ? NAV_TECH : NAV_OFFICE;
   const nav = document.getElementById('nav');
-  nav.replaceChildren(...items.map(([k, t, ic]) => h('a', { href: '#/' + k, class: k === active ? 'on' : '' }, h('span', ic), t)));
+  nav.replaceChildren(...items.map(([k, t, ic]) => h('a', { href: '#/' + k, class: k === active ? 'on' : '', title: t, 'aria-label': t }, h('span', ic), t)));
   buildBottomNav(items, active);
 }
 
@@ -137,8 +138,11 @@ window.addEventListener('beforeunload', (e) => { if (getLeaveGuard()) { e.preven
 document.getElementById('uname').textContent = user.display_name || user.username;
 document.getElementById('urole').textContent = { admin: '管理者', staff: '行政/報價', tech: '技師', viewer: '檢視者' }[user.role] || user.role;
 let pwOpen = false;
-window.addEventListener('must-change-pw', () => { if (pwOpen) return; document.getElementById('weak').classList.remove('hidden'); document.getElementById('chpw').click(); });
-if (localStorage.getItem('weak') === '1') { document.getElementById('weak').classList.remove('hidden'); document.getElementById('weakgo').onclick = () => document.getElementById('chpw').click(); }
+const weakEl = document.getElementById('weak');
+document.getElementById('weakgo').onclick = (e) => { e.preventDefault(); document.getElementById('chpw').click(); };
+document.getElementById('weakx').onclick = () => { weakEl.classList.add('hidden'); sessionStorage.setItem('weakx', '1'); };   // 只收起到本次分頁關閉；密碼沒改，下次開啟仍會提醒
+window.addEventListener('must-change-pw', () => { if (pwOpen) return; weakEl.classList.remove('hidden'); document.getElementById('chpw').click(); });
+if (localStorage.getItem('weak') === '1' && !sessionStorage.getItem('weakx')) weakEl.classList.remove('hidden');
 document.getElementById('newq').onclick = () => { location.hash = '#/cases/new'; };
 if (user.role === 'tech') document.getElementById('newq').classList.add('hidden');
 document.getElementById('logout').onclick = async () => {
@@ -160,4 +164,5 @@ document.getElementById('chpw').onclick = () => {
   });
 };
 
+initGlobalSearch(document.getElementById('gbar'), user);
 route();

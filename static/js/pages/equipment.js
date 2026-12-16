@@ -77,5 +77,8 @@ export default async function (root, ctx) {
     dialog({ title: '汰換機組', body: b, wide: true, actions: [{ label: '取消', onclick() { } }, { label: '確定汰換', kind: 'pri', async onclick() {
       await post(`/api/units/${u.id}/replace`, { unit_type: u.unit_type, ...Object.fromEntries(FIELDS.map(([k]) => [k, val(b, k)])) }); toast('已汰換', 'ok'); reload(); } }] });
   }
-  draw(await get(`/api/addresses/${aid}/equipment`));
+  const d0 = await get(`/api/addresses/${aid}/equipment`);
+  if (!ctx.alive()) return;
+  draw(d0);
+  if (ctx.query.get('new') && ctx.user.role !== 'viewer') { history.replaceState(null, '', '#/equipment/' + aid); systemDialog(); }   // 從設備列表「建立設備資料」進來：直接開新增視窗
 }

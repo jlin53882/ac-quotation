@@ -129,18 +129,19 @@ export function phoneLink(p, { stop = false } = {}) {
   if (!text) return null;
   return href ? h('a', { href, onclick: stop ? (e) => e.stopPropagation() : null }, text) : h('span', text);
 }
-export function respList({ head, rows, cells, card, onRow, numCols = [], none = '沒有資料' }) {
+export function respList({ head, rows, cells, card, onRow, numCols = [], none = '沒有資料', rowActions }) {
   if (!rows.length) return none instanceof Node ? none : empty(none);
   const spec = (x) => x && typeof x === 'object' && !(x instanceof Node) && !Array.isArray(x) && 'c' in x;
-  const table = h('table.t.desk', head ? h('thead', h('tr', head.map((t, i) => h('th' + (numCols.includes(i) ? '.num' : ''), t)))) : null,
+  const table = h('table.t.desk', head ? h('thead', h('tr', head.map((t, i) => h('th' + (numCols.includes(i) ? '.num' : ''), t)), rowActions ? h('th.ra-h') : null)) : null,
     h('tbody', rows.map(r => h('tr' + (onRow ? '.click' : ''), onRow ? { onclick: () => onRow(r) } : {},
-      cells(r).map((c, i) => h('td' + (numCols.includes(i) ? '.num' : '') + (spec(c) && c.cls ? c.cls : ''), spec(c) ? c.c : c))))));
+      cells(r).map((c, i) => h('td' + (numCols.includes(i) ? '.num' : '') + (spec(c) && c.cls ? c.cls : ''), spec(c) ? c.c : c)),
+      rowActions ? h('td.ra', { onclick: (e) => e.stopPropagation() }, h('div.rowact', rowActions(r) || [])) : null))));
   const cards = h('div.cards', rows.map(r => {
     const c = card(r);
     const a = onRow ? { role: 'link', tabindex: '0', onclick: () => onRow(r), onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onRow(r); } } : {};
     return h('div.rcard' + (onRow ? '.click' : ''), a,
       c.top || c.badge ? h('div.rc-top', h('span', c.top), c.badge) : null, c.title ? h('div.rc-title', c.title) : null, c.sub ? h('div.rc-sub', c.sub) : null,
-      c.lines || null, c.mini && c.mini.length ? h('div.rc-mini', c.mini.map(([v, l]) => h('div', h('b', v), h('span', l)))) : null, c.meta && c.meta.length ? h('dl.rc-meta', c.meta.map(([l, v]) => h('div', h('dt', l), h('dd', v)))) : null, c.foot || null);
+      c.lines || null, c.mini && c.mini.length ? h('div.rc-mini', c.mini.map(([v, l]) => h('div', h('b', v), h('span', l)))) : null, c.meta && c.meta.length ? h('dl.rc-meta', c.metaCols ? { style: `grid-template-columns:repeat(${c.metaCols},minmax(0,1fr))` } : {}, c.meta.map(([l, v]) => h('div', h('dt', l), h('dd', v)))) : null, c.foot || null);
   }));
   return h('div.resp', table, cards);
 }
@@ -177,3 +178,45 @@ export function navButtons(address, phone) {
 export const errorBox = (e, retry) => h('div.banner.bad', h('div', '載入失敗：' + (e && e.message || e)), h('button.btn.k', { type: 'button', style: 'margin-top:8px', onclick: retry }, '重試'));
 // 讓目前頁面重新跑一次（清除篩選用；不會整頁 reload）
 export const rerunRoute = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+export const SOURCES = ['LINE', '電話', '現場', '親友介紹', '網路', '其他'];
+// 手機次要區塊收合（桌面永遠展開，由 CSS 控制）；開合狀態依「頁面＋標題」記住，重新載入不重置
+const foldMem = new Map();
+export function foldBlock(title, n, card) {
+  const key = location.hash.split('?')[0] + '|' + title, open0 = foldMem.get(key) === true;
+  const d = h('div.fold' + (open0 ? '' : '.collapsed'));
+  const btn = h('button.fold-sum', { type: 'button', 'aria-expanded': String(open0), onclick: () => {
+    const open = d.classList.contains('collapsed'); d.classList.toggle('collapsed', !open); foldMem.set(key, open); btn.setAttribute('aria-expanded', String(open));
+  } }, title, n == null ? null : h('span.muted', ` (${n})`));
+  d.append(btn, card); return d;
+}
+// 手機：把次要按鈕收進「⋯ 更多」（桌面維持原本的按鈕；選單項目會去點那些按鈕，所以不複製任何邏輯）
+export function overflowMenu(buttons, label = '⋯ 更多') {
+  buttons = buttons.filter(Boolean);
+  if (!buttons.length) return null;
+  buttons.forEach(b => b.classList.add('hide-m'));
+  return h('button.btn.sm.show-m', { type: 'button', 'aria-haspopup': 'dialog', onclick: () => {
+    const d = dialog({ title: label.replace(/^[⋯\s]+/, ''), body: h('div.menu', buttons.map(b => h('button.btn' + (b.classList.contains('danger') ? '.danger' : ''), { type: 'button', onclick: () => { d.close(); b.click(); } }, b.textContent))), actions: [] });
+  } }, label);
+}
+
+// 相對日期：今天／明天／昨天，其餘 MM/DD 週X（列表用；詳情仍顯示完整日期）
+const WDN = ['日', '一', '二', '三', '四', '五', '六'];
+export function relDay(ds) {
+  if (!ds) return '';
+  const d = new Date(ds.slice(0, 10) + 'T00:00:00'), t = new Date(todayStr() + 'T00:00:00'), n = Math.round((d - t) / 864e5);
+  if (n === 0) return '今天'; if (n === 1) return '明天'; if (n === -1) return '昨天';
+  return ds.slice(5, 10).replace('-', '/') + ' 週' + WDN[d.getDay()];
+}
+// 款項進度條：已收／應收（應收為 0 就不畫）
+export function progressBar(paid, total) {
+  if (!(total > 0)) return null;
+  const pct = Math.max(0, Math.min(100, Math.round(paid / total * 100)));
+  return h('div.prog-wrap', h('div.prog', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct), 'aria-label': '已收款比例' }, h('i.a', { style: `width:${pct}%` })),
+    h('div.prog-l.mono', h('span.muted.small', '已收 ' + money(paid)), h('span.small', '應收 ' + money(total))));
+}
+// 「下一步」橫幅：一句話＋最多兩個按鈕（actions: [{label, onclick, kind}]）
+export function nextBanner(title, hint, actions = []) {
+  return h('div.next', h('div.t', h('b', title), hint ? h('span.small.muted', hint) : null),
+    actions.map(a => h('button.btn' + (a.kind ? '.' + a.kind : ''), { type: 'button', onclick: a.onclick }, a.label)));
+}
