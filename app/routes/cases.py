@@ -24,6 +24,7 @@ class CaseIn(BaseModel):
     title: str = ""
     description: str = ""
     internal_note: str = ""
+    source: str = Field(default="", max_length=20)
 
 
 class CasePatch(BaseModel):
@@ -31,6 +32,7 @@ class CasePatch(BaseModel):
     title: str | None = None
     description: str | None = None
     internal_note: str | None = None
+    source: str | None = Field(default=None, max_length=20)
     address_id: int | None = None
     owner_id: int | None = None
 
@@ -136,6 +138,9 @@ def list_cases(q: str = "", status: str = "", stage: str = "", customer_id: int 
             lv = one(conn, "SELECT v.total_cached,v.valid_until,v.version_no,q.quote_no FROM quote_versions v JOIN quotes q ON q.id=v.quote_id "
                            "WHERE q.case_id=? ORDER BY v.id DESC LIMIT 1", (k["id"],))
             k["latest_quote"] = lv
+            # 下一次施工：最早的未完成、已排日期的工單（列表卡片用；沒有就是 None）
+            k["next_schedule"] = one(conn, "SELECT scheduled_date,scheduled_time,status FROM work_orders WHERE case_id=? AND scheduled_date IS NOT NULL AND scheduled_date<>'' "
+                                           "AND status IN ('scheduled','in_progress','waiting_material') ORDER BY scheduled_date, scheduled_time LIMIT 1", (k["id"],))
             if not stage or k["stage"]["key"] == stage:
                 out.append(k)
         return {"items": out}
@@ -156,9 +161,9 @@ def create_case(req: CaseIn, request: Request, user: dict = Depends(staff)):
             raise HTTPException(status_code=409, detail="地址已封存")
         no = next_no(conn, "C", qs.day_code())
         cid = conn.execute(
-            "INSERT INTO cases(case_no,customer_id,address_id,service_type,title,description,internal_note,owner_id,created_by,updated_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (no, req.customer_id, req.address_id, req.service_type, req.title, req.description, req.internal_note, user["id"], user["id"], now_iso())).lastrowid
+            "INSERT INTO cases(case_no,customer_id,address_id,service_type,title,description,internal_note,source,owner_id,created_by,updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (no, req.customer_id, req.address_id, req.service_type, req.title, req.description, req.internal_note, req.source, user["id"], user["id"], now_iso())).lastrowid
         audit(conn, user, "case", cid, "create", no)
         return {"id": cid, "case_no": no}
     return run_idempotent(request, user, "cases.create", req.model_dump(), go)

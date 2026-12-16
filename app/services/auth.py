@@ -28,13 +28,16 @@ def login(username: str, password: str) -> dict:
         return {"ok": False, "error": "登入失敗次數過多，請 15 分鐘後再試", "locked": True}
     with tx() as conn:
         row = conn.execute(
-            "SELECT id,username,display_name,role,password_hash,must_change_pw FROM users WHERE username=?", (username,)
+            "SELECT id,username,display_name,role,password_hash,must_change_pw,active FROM users WHERE username=?", (username,)
         ).fetchone()
         if not row or not verify_password(password, row["password_hash"]):
             n, ts = _fails.get(username, (0, time.time()))
             _fails[username] = (n + 1, ts if n else time.time())
             return {"ok": False, "error": "帳號或密碼錯誤"}
         _fails.pop(username, None)
+        if not row["active"]:
+            return {"ok": False, "error": "此帳號已停用，請洽管理者"}
+        conn.execute("UPDATE users SET last_login_at=? WHERE id=?", (datetime.now().isoformat(sep=' ', timespec='seconds'), row["id"]))
         if password == DEFAULT_PW:
             conn.execute("UPDATE users SET must_change_pw=1 WHERE id=?", (row["id"],))
         if is_legacy_hash(row["password_hash"]):
@@ -66,7 +69,7 @@ def require_login(token: str):
     try:
         row = conn.execute(
             """SELECT u.id, u.username, u.display_name, u.role, u.must_change_pw FROM sessions s JOIN users u ON s.user_id=u.id
-               WHERE s.token=? AND s.expires_at > ?""",
+               WHERE s.token=? AND s.expires_at > ? AND u.active=1""",
             (token, datetime.now().isoformat()),
         ).fetchone()
         return dict(row) if row else None

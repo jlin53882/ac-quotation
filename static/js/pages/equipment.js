@@ -1,5 +1,5 @@
 import { get, patch, post, uuid } from '../api.js';
-import { chip, confirmBox, dialog, empty, fail, field, h, inp, sel, toast, val, woChip, dt, day } from '../ui.js';
+import { chip, confirmBox, dialog, empty, fail, field, h, inp, sel, toast, val, woChip, dt, day, topbarMenu } from '../ui.js';
 import { photoGrid, uploadDialog } from '../photos.js';
 
 const KIND = { one_to_one: '一對一', one_to_two: '一對二', multi: '多聯式' };
@@ -20,9 +20,9 @@ export default async function (root, ctx) {
   function draw(d) {
     const a = d.address;
     box.replaceChildren(
-      h('div.topbar', h('div', h('div.crumbs', h('a', { href: '#/equipment' }, '設備與履歷'), ' › ', a.customer_name), h('h1', (a.label ? a.label + '：' : '') + a.address)), h('div.grow'),
+      topbarMenu(h('div.topbar', h('div', h('div.crumbs', h('a', { href: '#/equipment' }, '設備與履歷'), ' › ', a.customer_name), h('h1', (a.label ? a.label + '：' : '') + a.address)), h('div.grow'),
         h('a.btn', { href: '#/customers/' + a.customer_id }, '客戶資料'), h('a.btn.pri.w', { href: `#/cases/new?customer=${a.customer_id}` }, '＋ 新增案件'),
-        h('button.btn.w', { onclick: () => systemDialog() }, '＋ 新增空調系統'), h('button.btn.w', { onclick: () => unitForm(null, 'standalone') }, '＋ 窗型 / 獨立機')),
+        h('button.btn.w', { onclick: () => systemDialog() }, '＋ 新增空調系統'), h('button.btn.w', { onclick: () => unitForm(null, 'standalone') }, '＋ 窗型 / 獨立機')), '＋ 新增設備'),
       h('div.banner.info', '系統與設備是「人工登錄」的現場資料（報價不會自動建立設備）。拓撲圖依「室外機—室內機」的關聯自動畫出。'),
       d.systems.length ? d.systems.map(s => h('div.sys' + (s.status === 'retired' ? '' : ''), { style: s.status === 'retired' ? 'opacity:.6' : '' },
         h('div.row', h('b', s.name), chip(KIND[s.kind], 'info'), s.status === 'retired' ? chip('已退役') : null, h('div', { style: 'flex:1' }), h('button.btn.sm.w', { onclick: () => unitForm(s) }, '＋ 加機組'),
@@ -67,9 +67,9 @@ export default async function (root, ctx) {
       h('h3', { style: 'margin:10px 0 6px' }, '照片'), photoGrid(u.photos.map(p => ({ ...p })), { canEdit: false }),
       h('div.row.w', { style: 'margin-top:8px' }, h('button.btn.sm', { onclick: () => { d.close(); uploadDialog({ targetType: 'unit', targetId: uid, categories: cats, defaultCategory: '銘牌', onDone: reload }); } }, '＋ 上傳照片')));
     const d = dialog({ title: '機組資料', body: b, wide: true, actions: [
-      u.status !== 'retired' ? { label: '汰換（換新機）', onclick: () => { setTimeout(() => replaceDialog(u), 0); } } : null,
-      u.status !== 'retired' ? { label: '退役', kind: 'danger', async onclick() { const r = prompt('退役原因（例：拆除、報廢）') ; if (r === null) return false; await post(`/api/units/${uid}/retire`, { reason: r }); reload(); } } : null,
-      { label: '關閉', onclick() { } }, { label: '儲存', kind: 'pri', async onclick() {
+      u.status !== 'retired' && !document.body.classList.contains('viewer') ? { label: '汰換（換新機）', onclick: () => { setTimeout(() => replaceDialog(u), 0); } } : null,
+      u.status !== 'retired' && !document.body.classList.contains('viewer') ? { label: '退役', kind: 'danger', async onclick() { const r = prompt('退役原因（例：拆除、報廢）') ; if (r === null) return false; await post(`/api/units/${uid}/retire`, { reason: r }); reload(); } } : null,
+      { label: '關閉', onclick() { } }, document.body.classList.contains('viewer') ? null : { label: '儲存', kind: 'pri', async onclick() {
         await patch('/api/units/' + uid, Object.fromEntries([...FIELDS.map(([k]) => [k, val(b, k)]), ['notes', val(b, 'notes')]])); toast('已儲存', 'ok'); reload(); } }].filter(Boolean) });
   }
   function replaceDialog(u) {
@@ -77,5 +77,8 @@ export default async function (root, ctx) {
     dialog({ title: '汰換機組', body: b, wide: true, actions: [{ label: '取消', onclick() { } }, { label: '確定汰換', kind: 'pri', async onclick() {
       await post(`/api/units/${u.id}/replace`, { unit_type: u.unit_type, ...Object.fromEntries(FIELDS.map(([k]) => [k, val(b, k)])) }); toast('已汰換', 'ok'); reload(); } }] });
   }
-  draw(await get(`/api/addresses/${aid}/equipment`));
+  const d0 = await get(`/api/addresses/${aid}/equipment`);
+  if (!ctx.alive()) return;
+  draw(d0);
+  if (ctx.query.get('new') && ctx.user.role !== 'viewer') { history.replaceState(null, '', '#/equipment/' + aid); systemDialog(); }   // 從設備列表「建立設備資料」進來：直接開新增視窗
 }

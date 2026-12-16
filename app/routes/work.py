@@ -186,7 +186,7 @@ def create_wo(cid: int, req: WoIn, request: Request, user: dict = Depends(staff)
             raise qs.conflict("案件已結案或取消")
         _validate_lines(conn, cid, req.lines)
         if req.tech_id:
-            must(conn, "SELECT id FROM users WHERE id=? AND role IN ('tech','staff','admin')", (req.tech_id,), "技師不存在")
+            must(conn, "SELECT id FROM users WHERE id=? AND role IN ('tech','staff','admin') AND active=1", (req.tech_id,), "技師不存在或帳號已停用")
         no = next_no(conn, "W", qs.day_code())
         status = "scheduled" if req.scheduled_date else "pending"
         wid = conn.execute(
@@ -220,8 +220,8 @@ def patch_wo(wid: int, req: WoPatch, user: dict = Depends(staff)):
             data["tech_id"] = None  # 明確傳 null = 取消指派
         if "materials_ready" in data:
             data["materials_ready"] = 1 if data["materials_ready"] else 0
-        if req.tech_id:
-            must(conn, "SELECT id FROM users WHERE id=? AND role IN ('tech','staff','admin')", (req.tech_id,), "技師不存在")
+        if req.tech_id:   # 沿用原本已指派的人（即使之後被停用）不擋；改派給新的人才要求帳號啟用中
+            must(conn, "SELECT id FROM users WHERE id=? AND role IN ('tech','staff','admin')" + ("" if req.tech_id == w["tech_id"] else " AND active=1"), (req.tech_id,), "技師不存在或帳號已停用")
         if req.lines is not None:
             if w["status"] in ("in_progress",):
                 raise qs.conflict("施工中不能更動派工項目")

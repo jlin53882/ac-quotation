@@ -21,7 +21,8 @@ const amountOf = (l) => l.price_state === 'priced' && l.unit_price !== '' && l.u
 export default async function (root, ctx) {
   const vid = Number(ctx.params[0]);
   const [data, settings, cat] = await Promise.all([get('/api/quote-versions/' + vid), get('/api/settings'), get('/api/catalog?active=1')]);
-  if (data.version.status !== 'draft') { ctx.go('cases/' + data.case.id); return; }
+  if (!ctx.alive()) return;
+  if (data.version.status !== 'draft' || ctx.user.role === 'viewer') { location.replace('#/cases/' + data.case.id); return; }   // 檢視者不進編輯器（replace：返回鍵不會繞回來）   // 檢視者不進編輯器
   const V = data.version;
   const units = settings.units.split(',').filter(Boolean);
   const S = {
@@ -30,7 +31,7 @@ export default async function (root, ctx) {
       state_reason: l.state_reason, included_in_line_no: l.included_in_line_no, target_system_id: l.target_system_id, unit_ids: l.unit_ids, cost: l.cost, open: false })),
     dirty: false, saving: null, rev: 0, serverTotals: data.totals, srev: data.rev, serverTotals0: 1, problems: data.problems, saveTimer: null, savedAt: null,
   };
-  const linesBox = h('tbody'), totalsBox = h('div.totals'), probBox = h('div'), stat = h('span.muted.small');
+  const linesBox = h('tbody'), totalsBox = h('div.totals'), probBox = h('div'), stat = h('span.muted.small.qstat'), qtotTop = h('b.mono.qtot.hide-m');
 
   const touch = () => { S.dirty = true; S.rev++; stat.textContent = '尚未儲存…'; clearTimeout(S.saveTimer); S.saveTimer = setTimeout(() => save().catch(() => { }), 1500); renderTotals(); };
   const payload = () => ({ ...S.header, tax_rate: Number(S.header.tax_rate),
@@ -85,6 +86,13 @@ export default async function (root, ctx) {
       const needReason = (l.price_state === 'free' || l.price_state === 'included') && !String(l.state_reason || '').trim();
       const bind = (k, extra = {}) => ({ value: l[k] ?? '', oninput: (e) => { l[k] = e.target.value; touch(); }, ...extra });
       const stateSel = sel('ps', [['priced', '定價'], ['unpriced', '待估價'], ['free', '免費'], ['included', '包含於其他項']], l.price_state, { onchange: (e) => { l.price_state = e.target.value; if (l.price_state !== 'priced') l.unit_price = ''; l.open = l.open || l.price_state === 'free' || l.price_state === 'included'; touch(); renderLines(); } });
+      // 交換兩行時，所有「包含於第 N 項」的引用要跟著換，否則關聯會指到別的項目
+      const swap = (a, b) => { [S.lines[a], S.lines[b]] = [S.lines[b], S.lines[a]]; S.lines.forEach(x => { if (x.included_in_line_no === a + 1) x.included_in_line_no = b + 1; else if (x.included_in_line_no === b + 1) x.included_in_line_no = a + 1; }); touch(); renderLines(); };
+      const up = () => swap(i, i - 1);
+      const down = () => swap(i, i + 1);
+      const del = () => { S.lines.splice(i, 1); S.lines.forEach(x => { if (x.included_in_line_no === i + 1) x.included_in_line_no = null; else if (x.included_in_line_no > i + 1) x.included_in_line_no--; }); touch(); renderLines(); };
+      // 複製「包含於」項目後需重新指定對象 → 自動展開讓使用者補
+      const dup = () => { const c = JSON.parse(JSON.stringify(l)); delete c.id; c.open = c.price_state === 'included'; if (c.included_in_line_no) c.included_in_line_no = null; S.lines.splice(i + 1, 0, c); S.lines.forEach((x, j) => { if (j !== i + 1 && x.included_in_line_no > i + 1) x.included_in_line_no++; }); touch(); renderLines(); };
       const tr = h('tr', h('td.muted', i + 1),
         h('td', { style: 'min-width:200px' }, h('input', bind('name', { placeholder: l.kind === 'adjustment' ? '折讓說明' : '項目名稱（例：分離式冷氣清洗）' }))),
         h('td', { style: 'width:70px' }, h('input', bind('qty', { type: 'number', min: '0.01', step: 'any' }))),
@@ -92,9 +100,13 @@ export default async function (root, ctx) {
         h('td', { style: 'width:110px' }, h('input', bind('unit_price', { type: 'number', step: '1', placeholder: l.price_state === 'priced' ? (l.kind === 'adjustment' ? '負數' : '單價') : '—', disabled: l.price_state !== 'priced' }))),
         h('td', { style: 'width:130px' }, l.kind === 'adjustment' ? chip('折讓', 'info') : stateSel), amt,
         h('td.nowrap', h('button.btn.sm.ghost', { title: needReason ? '請先填寫原因' : '更多設定', disabled: needReason, onclick: () => { l.open = !l.open; renderLines(); } }, (l.open || needReason) ? '收合' : '詳細'),
-          h('button.btn.sm.ghost', { disabled: i === 0, onclick: () => { [S.lines[i - 1], S.lines[i]] = [S.lines[i], S.lines[i - 1]]; touch(); renderLines(); } }, '↑'),
-          h('button.btn.sm.ghost', { disabled: i === S.lines.length - 1, onclick: () => { [S.lines[i + 1], S.lines[i]] = [S.lines[i], S.lines[i + 1]]; touch(); renderLines(); } }, '↓'),
-          h('button.btn.sm.ghost', { style: 'color:var(--bad)', onclick: () => { S.lines.splice(i, 1); S.lines.forEach(x => { if (x.included_in_line_no === i + 1) x.included_in_line_no = null; else if (x.included_in_line_no > i + 1) x.included_in_line_no--; }); touch(); renderLines(); } }, '✕')));
+          h('span.hide-m', h('button.btn.sm.ghost', { title: '複製', onclick: dup }, '複製'), h('button.btn.sm.ghost', { disabled: i === 0, onclick: up }, '↑'),
+            h('button.btn.sm.ghost', { disabled: i === S.lines.length - 1, onclick: down }, '↓'), h('button.btn.sm.ghost', { style: 'color:var(--bad)', onclick: del }, '✕')),
+          h('button.btn.sm.ghost.show-m', { type: 'button', 'aria-haspopup': 'dialog', onclick: () => {
+            const d = dialog({ title: `第 ${i + 1} 項　${l.name || ''}`, body: h('div.menu', [['複製此項', dup], ...(i > 0 ? [['上移', up]] : []), ...(i < S.lines.length - 1 ? [['下移', down]] : []), ['刪除此項', del, 'danger']]
+              .map(([t, fn, kind]) => h('button.btn' + (kind ? '.' + kind : ''), { type: 'button', onclick: () => { d.close(); fn(); } }, t))), actions: [] });
+          } }, '⋯')));
+      ['#', '項目', '數量', '單位', '單價', '價格狀態', '金額', ''].forEach((t, j) => { tr.children[j].dataset.label = t; });   // 手機卡片用的欄位名稱
       linesBox.append(tr);
       if (l.open || needReason) {
         const others = S.lines.map((x, j) => [j + 1, `第 ${j + 1} 項 ${x.name || ''}`]).filter(([n]) => n !== i + 1);
@@ -121,9 +133,9 @@ export default async function (root, ctx) {
 
   const hd = (k, extra = {}) => ({ value: S.header[k] ?? '', oninput: (e) => { S.header[k] = e.target.value; touch(); }, ...extra });
   root.append(
-    h('div.topbar', h('div', h('div.crumbs', h('a', { href: '#/cases/' + data.case.id }, data.case.case_no + ' ' + (data.case.title || '')), ' › 報價編輯'),
+    h('div.topbar.qtop', h('div', h('div.crumbs', h('a', { href: '#/cases/' + data.case.id }, data.case.case_no + ' ' + (data.case.title || '')), ' › 報價編輯'),
       h('h1', data.quote.quote_no + ' v' + V.version_no, ' ', vChip('draft'), data.quote.kind === 'addendum' ? chip(' 追加單', 'info') : null)),
-      h('div.grow'), stat,
+      h('div.grow'), qtotTop, stat,
       h('button.btn', { onclick: () => save().then(() => toast('已儲存', 'ok')).catch(() => { }) }, '儲存草稿'),
       h('button.btn.pri', { onclick: async (e) => {
         try { await save(); } catch { return; }
@@ -132,11 +144,11 @@ export default async function (root, ctx) {
         const rev0 = S.srev, rev00 = S.rev;
         const t = S.serverTotals || calc(S.lines, S.header.tax_mode, Number(S.header.tax_rate));
         if (!await confirmBox('發出報價', `發出後內容會被凍結（總計 ${money(t.total)}）。之後要修改只能建立新版本。確定發出？`, '確定發出')) return;
-        e.target.disabled = true;
         if (S.dirty || S.rev !== rev00 || S.srev !== rev0) { toast('確認後內容有變動，請重新按「發出報價」確認', 'err'); return; }
-        try { await save(); await post(`/api/quote-versions/${vid}/issue`, { expected_rev: S.srev }); S.dirty = false; toast('已發出，請記錄交付方式', 'ok'); ctx.go('cases/' + data.case.id + '?deliver=' + vid); } catch (er) { fail(er); e.target.disabled = false; }
+        e.target.disabled = true; root.inert = true;   // 發出期間鎖住編輯與其他按鈕，避免請求中又改內容
+        try { await save(); await post(`/api/quote-versions/${vid}/issue`, { expected_rev: S.srev }); S.dirty = false; toast('已發出，請記錄交付方式', 'ok'); if (ctx.alive()) ctx.go('cases/' + data.case.id + '?deliver=' + vid); } catch (er) { fail(er); } finally { e.target.disabled = false; root.inert = false; }
       } }, '發出報價…'),
-      h('button.btn.danger', { onclick: async () => { if (await confirmBox('刪除草稿', '這份草稿將被刪除，無法復原。', '刪除', 'danger')) { S.dirty = false; try { await del('/api/quote-versions/' + vid + '?expected_rev=' + encodeURIComponent(S.srev || '')); ctx.go('cases/' + data.case.id); } catch (er) { fail(er); } } } }, '刪除草稿')),
+      h('button.btn.danger', { onclick: async () => { if (await confirmBox('刪除草稿', '這份草稿將被刪除，無法復原。', '刪除', 'danger')) { root.inert = true; try { await del('/api/quote-versions/' + vid + '?expected_rev=' + encodeURIComponent(S.srev || '')); S.dirty = false; if (ctx.alive()) ctx.go('cases/' + data.case.id); } catch (er) { fail(er); } finally { root.inert = false; } } } }, '刪除草稿')),
     h('div.card', h('div.grid3', h('div', h('div.small.muted', '客戶'), h('b', data.customer.name), h('div.small', data.customer.phone || '')),
       h('div', h('div.small.muted', '服務地址'), h('b', data.address.address)), h('div', h('div.small.muted', '案件'), h('b', data.case.title || data.case.case_no), h('div.small.muted', data.case.service_type)))),
     probBox,
@@ -150,5 +162,12 @@ export default async function (root, ctx) {
         field('營業稅率', sel('tax_rate', [[0.05, '5%'], [0, '0%']], S.header.tax_rate, { onchange: (e) => { S.header.tax_rate = Number(e.target.value); touch(); } }))),
       h('div.grid2', field('付款條件', h('textarea', hd('payment_terms'))), field('保固說明', h('textarea', hd('warranty_text')))),
       h('div.grid2', field('給客戶的備註', h('textarea', hd('customer_note'))), field('內部備註（客戶看不到）', h('textarea', hd('internal_note'))))));
-  renderLines(); renderProblems();
+  // 手機：長明細編輯完不必捲回頁首——底部再放一組同樣的操作（按下去等於按頁首那組按鈕，不複製任何邏輯）
+  const tb = root.querySelector('.topbar');
+  // 手機：底部固定列——總計與儲存狀態常駐，按鈕等於按頁首那組（不複製任何邏輯）
+  const qtotM = h('b.mono'), statM = h('span.muted.small');
+  const syncBar = () => { const g = totalsBox.querySelector('.grand span.mono'); qtotM.textContent = qtotTop.textContent = g ? '總計 ' + g.textContent : ''; statM.textContent = stat.textContent; };
+  new MutationObserver(syncBar).observe(totalsBox, { childList: true, subtree: true }); new MutationObserver(syncBar).observe(stat, { childList: true, characterData: true, subtree: true });
+  root.append(h('div.blk-m.qbar', h('div.qbar-t', qtotM, statM), h('div.qbar-b', [...tb.querySelectorAll(':scope > button.btn')].map(b => h('button.btn' + (b.classList.contains('pri') ? '.pri' : b.classList.contains('danger') ? '.danger' : ''), { type: 'button', onclick: () => b.click() }, b.textContent)))));
+  renderLines(); renderProblems(); syncBar();
 }

@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body>
-<div id="weak" class="banner bad hidden" style="margin:0;border-radius:0">您仍在使用預設密碼，請立即修改。<a id="weakgo" style="cursor:pointer">修改密碼</a></div>
+<div id="weak" class="weak hidden" role="status"><span>您仍在使用預設密碼。</span><button type="button" id="weakgo" class="weak-link">立即修改</button><button type="button" id="weakx" aria-label="先收起">×</button></div>
 <div id="app">
   <aside id="side">
     <div class="brand" id="brand">空調客戶維護<small>報價 · 案件 · 設備 · 收款</small></div>
@@ -15,7 +15,8 @@
     <nav id="nav"></nav>
     <div class="user"><b id="uname"></b><span id="urole"></span> · <a id="logout">登出</a> · <a id="chpw">改密碼</a></div>
   </aside>
-  <main id="main"><div class="spin">載入中…</div></main>
+  <nav id="bnav" aria-label="主要導覽"></nav>
+  <div id="col"><div id="gbar"></div><main id="main"><div class="spin">載入中…</div></main></div>
 </div>
 <div id="toasts"></div>
 <script type="module" src="/static/js/app.js"></script>

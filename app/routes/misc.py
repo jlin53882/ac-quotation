@@ -1,11 +1,18 @@
 # -*- coding: utf-8 -*-
 """常用項目 / 設定 / 總覽 / 報表與提醒 / 稽核。"""
+import os
+import sqlite3
+from contextlib import closing
+import tempfile
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
 from app.api import admin, any_user, audit, many, must, one, staff, staff_read, today
+from app import config as app_config
 from app.database import SETTING_DEFAULTS, get_db, tx
 from app.services import quotes as qs
 
@@ -125,7 +132,7 @@ def dashboard(user: dict = Depends(staff_read)):
         soon = (datetime.now() + timedelta(days=3)).strftime("%Y-%m-%d")
 
         def wo_rows(where, args):
-            return many(conn, "SELECT w.id,w.wo_no,w.scheduled_date,w.scheduled_time,w.status,w.materials_ready,k.title,k.case_no,k.id AS case_id,"
+            return many(conn, "SELECT w.id,w.wo_no,w.scheduled_date,w.scheduled_time,w.status,w.materials_ready,k.title,k.case_no,k.id AS case_id,w.tech_id,"
                               "c.name AS customer_name,a.address,u.display_name AS tech_name FROM work_orders w JOIN cases k ON k.id=w.case_id "
                               "JOIN customers c ON c.id=k.customer_id JOIN addresses a ON a.id=k.address_id LEFT JOIN users u ON u.id=w.tech_id "
                               f"WHERE {where} ORDER BY w.scheduled_date,w.scheduled_time", args)
@@ -208,3 +215,23 @@ def report_summary(months: int = 6, user: dict = Depends(staff_read)):
         return {"months": res, "by_service_type": by_type, "followups": followups(conn)}
     finally:
         conn.close()
+
+
+@router.get("/backup")
+def backup_db(user: dict = Depends(admin)):
+    """下載資料庫完整備份（SQLite 線上備份，一致性快照；不含照片檔案）。只有管理者；會寫入稽核紀錄。"""
+    fd, tmp = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    try:
+        with closing(sqlite3.connect(app_config.DB_PATH, timeout=10)) as src, closing(sqlite3.connect(tmp)) as dst:
+            src.backup(dst)
+        with tx() as conn:
+            audit(conn, user, "system", 0, "backup", "download")
+    except BaseException:
+        try:   # 失敗不能留下含完整資料的暫存檔
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+    name = "ac-quotation-backup-" + datetime.now().strftime("%Y%m%d-%H%M") + ".db"
+    return FileResponse(tmp, media_type="application/octet-stream", filename=name, background=BackgroundTask(os.remove, tmp))

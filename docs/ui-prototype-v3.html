@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AC Quotation — UI/UX 改善原型 v3（Redesign · Preserve）</title>
+<style>
+/* ============ Design Tokens（沿用既有色票；只補「尺度」與「語意」層）============ */
+:root{
+  /* 既有品牌色（不變） */
+  --ink:#14202B; --ink2:#475467; --ink3:#667085; --side:#0F2A3D; --pri:#0B5E8A; --pri2:#094a6d; --bg:#F4F6F8; --card:#fff; --line:#DDE3EA; --acc:#F5A04A;
+  --warn-bg:#FEF0DC; --warn:#8A4B08; --info-bg:#E3F0F7; --info:#0B5E8A; --ok-bg:#E3F4E8; --ok:#14602F; --bad-bg:#FDE8E6; --bad:#A12218; --mute-bg:#EBEEF2; --mute:#475467;
+  /* 新增：尺度（4px 基準） */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+  --r:8px; --r-lg:12px; --r-pill:999px;
+  --sh1:0 1px 2px rgba(16,24,40,.06); --sh2:0 4px 12px rgba(16,24,40,.10); --sh-bar:0 -2px 10px rgba(16,24,40,.08);
+  --focus:0 0 0 3px rgba(11,94,138,.28);
+  --touch:44px;           /* 手機最小點擊高度 */
+  --fs-xs:12px; --fs-sm:13px; --fs-md:14px; --fs-lg:16px; --fs-xl:20px; --fs-2xl:24px;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;color:var(--ink);background:#e9edf1;font-size:var(--fs-md);line-height:1.5}
+button,input{font:inherit;color:inherit}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--ink3)} .sm{font-size:var(--fs-xs)} .b{font-weight:700}
+svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ============ 共用元件 ============ */
+.btn{border:1px solid var(--line);background:#fff;border-radius:var(--r);padding:7px 14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;white-space:nowrap;font-size:var(--fs-md)}
+.btn:hover{background:#f8fafc} .btn:focus-visible{outline:none;box-shadow:var(--focus)}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff} .btn.acc{background:var(--acc);border-color:var(--acc);color:#2a1a05;font-weight:700}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--pri)}
+.btn.big{min-height:var(--touch);padding:10px 16px;font-weight:600}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:var(--r-pill);font-size:var(--fs-xs);font-weight:600;white-space:nowrap}
+.chip.info{background:var(--info-bg);color:var(--info)} .chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.warn{background:var(--warn-bg);color:var(--warn)} .chip.bad{background:var(--bad-bg);color:var(--bad)} .chip.mute{background:var(--mute-bg);color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh1)}
+.chips{display:flex;gap:var(--s2);overflow-x:auto;padding:2px 0}
+.chips button{border:1px solid var(--line);background:#fff;border-radius:var(--r-pill);padding:6px 14px;white-space:nowrap;cursor:pointer;min-height:36px}
+.chips button.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.chips button small{opacity:.7;margin-left:4px}
+.next{display:flex;align-items:center;gap:var(--s3);background:var(--info-bg);border:1px solid #bcd9e8;border-radius:var(--r-lg);padding:var(--s3) var(--s4)}
+.next .t{flex:1} .next .t b{display:block}
+.prog{height:8px;border-radius:99px;background:var(--mute-bg);overflow:hidden;display:flex}
+.prog i{display:block;height:100%} .prog .a{background:var(--ok)} .prog .b2{background:#9bd0e8}
+
+/* ============ 頁籤（原型導覽） ============ */
+.tabs{position:sticky;top:0;z-index:20;background:#0F2A3D;display:flex;gap:4px;padding:10px 16px;flex-wrap:wrap;align-items:center}
+.tabs b{color:#fff;margin-right:12px} .tabs button{background:transparent;color:#cfe0ec;border:0;border-radius:6px;padding:7px 14px;cursor:pointer}
+.tabs button.on{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
+.pane{display:none;padding:24px 20px 60px;max-width:1500px;margin:0 auto} .pane.on{display:block}
+h2.sec{font-size:var(--fs-xl);margin:0 0 4px} p.lead{margin:0 0 20px;color:var(--ink2)}
+.grid{display:grid;gap:20px}
+.callouts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:20px}
+.callout{background:#fff;border:1px solid var(--line);border-radius:var(--r-lg);padding:14px 16px}
+.callout h4{margin:0 0 6px;font-size:var(--fs-md);display:flex;gap:8px;align-items:center}
+.callout .tag{font-size:11px;padding:1px 8px;border-radius:99px;background:var(--acc);color:#2a1a05;font-weight:700}
+.callout p{margin:0;font-size:var(--fs-sm);color:var(--ink2)}
+
+/* ============ 設計系統頁 ============ */
+.sw{display:flex;flex-wrap:wrap;gap:10px} .sw div{width:120px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#fff;font-size:12px}
+.sw i{display:block;height:44px} .sw span{display:block;padding:4px 8px}
+.specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.specs .card{padding:16px} .specs h3{margin:0 0 10px;font-size:var(--fs-lg)}
+.specs table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)} .specs td{padding:5px 0;border-bottom:1px solid #eef1f4;vertical-align:top} .specs td:first-child{color:var(--ink3);width:38%}
+
+/* ============ 手機框 ============ */
+.phones{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.ph{width:375px;flex:none}
+.ph>.cap{font-weight:700;margin:0 0 8px} .ph>.cap small{font-weight:400;color:var(--ink3);margin-left:6px}
+.dev{width:375px;height:760px;border:10px solid #1c2733;border-radius:34px;background:var(--bg);overflow:hidden;position:relative;display:flex;flex-direction:column}
+.dev .scroll{flex:1;overflow-y:auto;padding:14px 14px 20px}
+.m-top{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#fff;border-bottom:1px solid var(--line);min-height:52px}
+.m-top h1{font-size:var(--fs-lg);margin:0;flex:1}
+.m-top .ib{width:var(--touch);height:var(--touch);display:grid;place-items:center;border-radius:10px;border:0;background:transparent;margin:-6px}
+.bnav{display:flex;background:#fff;border-top:1px solid var(--line);box-shadow:var(--sh-bar);padding-bottom:4px}
+.bnav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 6px;font-size:11px;color:var(--ink3);min-height:56px;justify-content:center;position:relative}
+.bnav a.on{color:var(--pri);font-weight:700} .bnav a.on::before{content:"";position:absolute;top:0;left:30%;right:30%;height:3px;border-radius:0 0 3px 3px;background:var(--pri)}
+.bnav .badge{position:absolute;top:4px;left:56%;background:var(--bad);color:#fff;border-radius:99px;font-size:10px;padding:0 5px;min-width:16px;text-align:center}
+.actbar{display:flex;gap:8px;padding:10px 14px;background:#fff;border-top:1px solid var(--line);box-shadow:var(--sh-bar)}
+.actbar .btn{flex:1}
+.rcard{background:#fff;border:1px solid var(--line);border-radius:var(--r-lg);padding:12px 14px;margin-bottom:10px}
+.rcard .top{display:flex;justify-content:space-between;align-items:center;font-size:var(--fs-xs);color:var(--ink3)}
+.rcard .ttl{font-weight:700;margin:4px 0 2px} .rcard .sub{font-size:var(--fs-sm);color:var(--ink2);display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.rcard .meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px 12px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.rcard .meta span{display:block;font-size:11px;color:var(--ink3)} .rcard .meta b{font-size:var(--fs-sm)}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:var(--r-lg);padding:10px 12px}
+.kpi b{font-size:var(--fs-2xl);display:block;line-height:1.2} .kpi.alert b{color:var(--bad)}
+.sect-h{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 8px} .sect-h h3{margin:0;font-size:var(--fs-lg)}
+.step{display:flex;gap:0;margin:8px 0 2px} .step i{flex:1;height:4px;background:var(--line);margin-right:3px;border-radius:2px} .step i.d{background:var(--pri)} .step i.c{background:var(--acc)}
+.fold{background:#fff;border:1px solid var(--line);border-radius:var(--r-lg);margin-bottom:10px}
+.fold>div:first-child{display:flex;justify-content:space-between;align-items:center;padding:0 14px;min-height:48px;font-weight:700}
+.fold .body{padding:0 14px 12px;font-size:var(--fs-sm);color:var(--ink2)}
+
+/* ============ 電腦版框 ============ */
+.desk{border:1px solid #b9c3cd;border-radius:10px;overflow:hidden;background:var(--bg);box-shadow:var(--sh2);margin-bottom:28px}
+.desk>.cap{background:#1c2733;color:#cfe0ec;padding:6px 14px;font-size:12px;display:flex;justify-content:space-between}
+.dapp{display:flex;min-height:640px}
+.dside{width:208px;background:var(--side);color:#cfe0ec;display:flex;flex-direction:column;flex:none}
+.dside.rail{width:64px} .dside.rail .lbl{display:none}
+.dside .brand{padding:16px;color:#fff;font-weight:700} .dside .brand small{display:block;color:#8fb0c6;font-weight:400;font-size:11px}
+.dside a{display:flex;gap:10px;align-items:center;padding:9px 14px;margin:2px 8px;border-radius:6px;color:#cfe0ec;font-size:var(--fs-md)} .dside.rail a{justify-content:center;padding:11px 0}
+.dside a.on{background:rgba(255,255,255,.14);color:#fff;font-weight:600}
+.dside .cnt{margin-left:auto;background:rgba(255,255,255,.16);border-radius:99px;font-size:11px;padding:0 7px}
+.dmain{flex:1;min-width:0;padding:0}
+.dbar{display:flex;gap:12px;align-items:center;padding:10px 24px;background:#fff;border-bottom:1px solid var(--line)}
+.search{flex:1;max-width:480px;display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--bg);border-radius:var(--r);padding:7px 12px;color:var(--ink3)}
+.search kbd{margin-left:auto;font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 5px;background:#fff}
+.dpage{padding:20px 24px 28px}
+.dpage .topbar{display:flex;align-items:center;gap:12px;margin-bottom:14px} .dpage h1{font-size:var(--fs-xl);margin:0;flex:1}
+.kpis4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.kpis4 .kpi{padding:12px 14px} .kpis4 .kpi small{display:block;color:var(--ink3);font-size:12px}
+table.t{width:100%;border-collapse:collapse;font-size:var(--fs-md)}
+table.t th{position:sticky;top:0;background:#f8fafc;text-align:left;font-size:12px;color:var(--ink3);font-weight:600;padding:9px 12px;border-bottom:1px solid var(--line)}
+table.t td{padding:10px 12px;border-bottom:1px solid #eef1f4;vertical-align:middle} table.t tr:hover td{background:#f8fbfd}
+table.t .r{text-align:right} table.t .addr{color:var(--ink3);font-size:12px;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table.t .rowact{opacity:0;display:flex;gap:6px;justify-content:flex-end} table.t tr:hover .rowact{opacity:1}
+.two{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+.sticky{position:sticky;top:12px}
+.tl{padding:0;margin:0;list-style:none} .tl li{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #eef1f4;font-size:var(--fs-sm)} .tl time{color:var(--ink3);width:74px;flex:none}
+.kv{display:grid;grid-template-columns:90px 1fr;gap:6px 10px;font-size:var(--fs-sm);margin:0} .kv dt{color:var(--ink3)} .kv dd{margin:0}
+.sidecol .card{padding:14px;margin-bottom:12px}
+.today-group{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.tech{padding:12px 14px} .tech h4{margin:0 0 8px;display:flex;justify-content:space-between}
+.job{display:flex;gap:10px;padding:7px 0;border-top:1px dashed var(--line);font-size:var(--fs-sm)} .job time{width:44px;color:var(--ink3);flex:none}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-money" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+</svg>
+
+<div class="tabs">
+  <b>AC Quotation · UI/UX 原型 v3</b>
+  <button class="on" data-p="p-ds">① 設計系統</button>
+  <button data-p="p-m">② 手機版</button>
+  <button data-p="p-d">③ 電腦版</button>
+  <button data-p="p-s">④ 還能更好用的地方</button>
+</div>
+
+<!-- ======================= ① 設計系統 ======================= -->
+<section class="pane on" id="p-ds">
+  <h2 class="sec">統一設計系統（Preserve：色系、字體、既有元件命名全部沿用）</h2>
+  <p class="lead">手機與電腦共用同一組 token 與元件；差別只在「版面密度」與「操作位置」。以下是在既有 <code>app.css</code> 色票之上，補齊的「尺度」「語意」「互動」三層。</p>
+
+  <h3>品牌色（不變）</h3>
+  <div class="sw">
+    <div><i style="background:#0B5E8A"></i><span><b>--pri</b> #0B5E8A<br>主要動作、連結</span></div>
+    <div><i style="background:#0F2A3D"></i><span><b>--side</b> #0F2A3D<br>側欄、深色底</span></div>
+    <div><i style="background:#F5A04A"></i><span><b>--acc</b> #F5A04A<br>「新增案件」唯一強調</span></div>
+    <div><i style="background:#14202B"></i><span><b>--ink</b> #14202B<br>主文字</span></div>
+    <div><i style="background:#667085"></i><span><b>--ink3</b> #667085<br>次要文字</span></div>
+    <div><i style="background:#F4F6F8"></i><span><b>--bg</b> #F4F6F8<br>頁面底</span></div>
+    <div><i style="background:#E3F4E8"></i><span><b>--ok</b> #14602F<br>已完成／已收</span></div>
+    <div><i style="background:#FEF0DC"></i><span><b>--warn</b> #8A4B08<br>待處理／材料未備</span></div>
+    <div><i style="background:#FDE8E6"></i><span><b>--bad</b> #A12218<br>逾期／未收／錯誤</span></div>
+  </div>
+
+  <div class="specs" style="margin-top:20px">
+    <div class="card"><h3>尺度（新增）</h3><table>
+      <tr><td>間距</td><td>4 / 8 / 12 / 16 / 24 / 32（只用這 6 級，不再出現 5、7、10、14）</td></tr>
+      <tr><td>圓角</td><td>8（按鈕、輸入）／12（卡片、面板）／999（chip）</td></tr>
+      <tr><td>字級</td><td>12 輔助 ・ 13 卡片內文 ・ 14 內文 ・ 16 區塊標題 ・ 20 頁標題 ・ 24 大數字</td></tr>
+      <tr><td>數字</td><td>金額、數量、日期一律 <code>tabular-nums</code>，金額靠右</td></tr>
+      <tr><td>陰影</td><td>卡片 sh1；浮層／下拉 sh2；底部固定列 sh-bar（往上）</td></tr>
+    </table></div>
+    <div class="card"><h3>互動（新增）</h3><table>
+      <tr><td>點擊高度</td><td>手機 ≥ 44px（按鈕、列、chip 36 以上且間距 ≥ 8）；桌面 32–36px</td></tr>
+      <tr><td>焦點</td><td>所有可操作元件 <code>:focus-visible</code> 3px 藍色外框（鍵盤可用）</td></tr>
+      <tr><td>主要動作</td><td>每個畫面最多 1 個實心藍按鈕；橘色只給「新增案件報價」</td></tr>
+      <tr><td>破壞性動作</td><td>紅字／紅框，永遠有確認；手機收進「⋯」</td></tr>
+      <tr><td>狀態回饋</td><td>儲存中／已儲存／失敗：在原位顯示，不只靠 toast</td></tr>
+    </table></div>
+    <div class="card"><h3>共用元件（同一份資料，兩種呈現）</h3><table>
+      <tr><td>列表</td><td>桌面 table（sticky 表頭、hover 顯示列操作）／手機 rcard（標題、徽章、3–4 個關鍵數字）</td></tr>
+      <tr><td>篩選</td><td>桌面：搜尋框＋chips＋下拉；手機：搜尋框＋橫向 chips（帶筆數）</td></tr>
+      <tr><td>下一步</td><td><b>新</b>「下一步」橫幅：依階段只推薦一個最可能的動作</td></tr>
+      <tr><td>導覽</td><td>桌面側欄（窄螢幕收成圖示軌）／手機底部 4＋更多</td></tr>
+      <tr><td>表單</td><td>手機全螢幕、底部固定儲存列；桌面對話框</td></tr>
+    </table></div>
+    <div class="card"><h3>版面斷點</h3><table>
+      <tr><td>≤ 820</td><td>手機：底部導覽、卡片列表、單欄、底部固定操作列</td></tr>
+      <tr><td>821–1100</td><td><b>新</b>平板／小筆電：側欄收成 64px 圖示軌、欄位按內容自動收合</td></tr>
+      <tr><td>≥ 1101</td><td>桌面：完整側欄、案件詳情雙欄（右側固定摘要）</td></tr>
+    </table></div>
+    <div class="card"><h3>文字與內容規範</h3><table>
+      <tr><td>地址</td><td>列表單行截斷（完整地址在詳情與 tooltip）；絕不讓地址撐高整列</td></tr>
+      <tr><td>日期</td><td>列表用相對詞（今天／明天／12/19 週五），詳情用完整日期</td></tr>
+      <tr><td>空狀態</td><td>一句說明＋一個主要按鈕，不放插圖</td></tr>
+      <tr><td>圖示</td><td>線條 SVG（18px），不使用 emoji 當圖示</td></tr>
+    </table></div>
+    <div class="card"><h3>不動的部分（Preserve）</h3><table>
+      <tr><td>業務邏輯</td><td>報價狀態機、收款、工單、權限一律不改</td></tr>
+      <tr><td>API／資料庫</td><td>只用既有欄位；新增功能全部是前端組合既有 API</td></tr>
+      <tr><td>架構</td><td>單一 SPA ＋ 820px media query；共用頁面 controller</td></tr>
+    </table></div>
+  </div>
+</section>
+
+<!-- ======================= ② 手機版 ======================= -->
+<section class="pane" id="p-m">
+  <h2 class="sec">手機版（375px）</h2>
+  <p class="lead">相較目前版本：每頁頂端多一個「現在該做什麼」；詳情頁底部固定主要動作；列表加上 chips 筆數。</p>
+  <div class="phones">
+
+    <div class="ph"><p class="cap">總覽<small>今天要處理 → 排序過的待辦</small></p>
+      <div class="dev">
+        <div class="m-top"><h1>總覽</h1><span class="muted sm">12/16 週三</span><button class="ib" aria-label="搜尋"><svg class="i"><use href="#i-search"/></svg></button></div>
+        <div class="scroll">
+          <div class="kpis">
+            <div class="kpi"><span class="muted sm">今日施工</span><b>3</b></div>
+            <div class="kpi alert"><span class="muted sm">逾期未收</span><b class="num">NT$ 37,430</b></div>
+          </div>
+          <div class="next"><div class="t"><b>2 件要先處理</b><span class="sm muted">1 份報價待客戶回覆超過 3 天・1 張工單材料未備</span></div><svg class="i"><use href="#i-chev"/></svg></div>
+          <div class="sect-h"><h3>今日施工</h3><a class="sm" style="color:var(--pri)">全部排程</a></div>
+          <div class="rcard"><div class="top"><span>08:00 ・ 技師甲</span><span class="chip warn">材料未備</span></div><div class="ttl">林先生（住家）</div><div class="sub">台北市大安區○○路 12 號 5 樓</div>
+            <div class="meta" style="grid-template-columns:1fr 1fr"><button class="btn"><svg class="i"><use href="#i-phone"/></svg>撥打</button><button class="btn"><svg class="i"><use href="#i-pin"/></svg>導航</button></div></div>
+          <div class="rcard"><div class="top"><span>10:30 ・ 技師乙</span><span class="chip info">已排程</span></div><div class="ttl">示範社區管委會</div><div class="sub">新北市板橋區○○路 1 號 B1</div></div>
+          <div class="sect-h"><h3>未來 7 天</h3></div>
+          <div class="rcard" style="padding:10px 12px"><div class="step"><i class="c"></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="sm muted">週三 3 ・ 週四 1 ・ 週五 0 ・ 週六 2 …</div></div>
+        </div>
+        <nav class="bnav"><a class="on"><svg class="i"><use href="#i-home"/></svg>總覽</a><a><svg class="i"><use href="#i-file"/></svg>案件<span class="badge">2</span></a><a><svg class="i"><use href="#i-cal"/></svg>排程</a><a><svg class="i"><use href="#i-user"/></svg>客戶</a><a><svg class="i"><use href="#i-more"/></svg>更多</a></nav>
+      </div></div>
+
+    <div class="ph"><p class="cap">案件列表<small>chips 帶筆數；卡片只留 4 個關鍵數字</small></p>
+      <div class="dev">
+        <div class="m-top"><h1>案件與報價</h1><button class="btn pri" style="min-height:36px"><svg class="i"><use href="#i-plus"/></svg>新增</button></div>
+        <div class="scroll">
+          <div class="search" style="margin-bottom:10px;min-height:var(--touch)"><svg class="i"><use href="#i-search"/></svg>案號／客戶／地址／型號</div>
+          <div class="chips" style="margin-bottom:10px"><button class="on">全部<small>24</small></button><button>待回覆<small>3</small></button><button>待排程<small>2</small></button><button>待收款<small>5</small></button><button>已結案</button></div>
+          <div class="rcard"><div class="top"><span>C-261216-006</span><span class="chip info">已排程</span></div><div class="ttl">只有一個字的聯絡人</div><div class="sub">虛構市虛構路 5 號 ・ 清洗</div>
+            <div class="meta"><div><span>施工</span><b class="num">明天 13:30</b></div><div><span>應收</span><b class="num">12,600</b></div><div><span>未收</span><b class="num" style="color:var(--bad)">12,600</b></div></div></div>
+          <div class="rcard"><div class="top"><span>C-261216-004</span><span class="chip warn">待收款</span></div><div class="ttl">範例商行</div><div class="sub">範例市範例區範例街 9 號 ・ 店面窗型清洗</div>
+            <div class="meta"><div><span>施工</span><b>已完工</b></div><div><span>應收</span><b class="num">3,150</b></div><div><span>未收</span><b class="num" style="color:var(--bad)">2,150</b></div></div></div>
+          <div class="rcard"><div class="top"><span>C-261216-002</span><span class="chip mute">待客戶回覆</span></div><div class="ttl">示範社區管理委員會</div><div class="sub">機房保養 ・ 已發出 5 天</div>
+            <div class="meta"><div><span>施工</span><b>尚未排程</b></div><div><span>報價</span><b class="num">104,999,999</b></div></div></div>
+        </div>
+        <nav class="bnav"><a><svg class="i"><use href="#i-home"/></svg>總覽</a><a class="on"><svg class="i"><use href="#i-file"/></svg>案件</a><a><svg class="i"><use href="#i-cal"/></svg>排程</a><a><svg class="i"><use href="#i-user"/></svg>客戶</a><a><svg class="i"><use href="#i-more"/></svg>更多</a></nav>
+      </div></div>
+
+    <div class="ph"><p class="cap">案件詳情<small>「下一步」＋底部固定主要動作</small></p>
+      <div class="dev">
+        <div class="m-top"><button class="ib" aria-label="返回"><svg class="i"><use href="#i-back"/></svg></button><h1>C-261216-004</h1><button class="ib" aria-label="更多"><svg class="i"><use href="#i-more"/></svg></button></div>
+        <div class="scroll">
+          <div class="rcard"><div class="top"><span>範例商行</span><span class="chip warn">待收款</span></div><div class="ttl">店面窗型清洗</div><div class="sub">範例市範例區範例街 9 號</div>
+            <div class="step"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="c"></i><i></i></div><div class="sm muted">報價 → 接受 → 排程 → 施工 → <b style="color:var(--ink)">收款</b> → 結案</div></div>
+          <div class="next"><div class="t"><b>下一步：登錄收款</b><span class="sm muted">未收 NT$ 2,150</span></div></div>
+          <div class="rcard" style="margin-top:10px"><div class="top"><span>款項</span><span class="num">已收 1,000／3,150</span></div><div class="prog" style="margin-top:8px"><i class="a" style="width:32%"></i></div>
+            <div style="display:flex;gap:8px;margin-top:10px"><a class="btn" style="flex:1"><svg class="i"><use href="#i-phone"/></svg>撥打</a><a class="btn" style="flex:1"><svg class="i"><use href="#i-pin"/></svg>導航</a></div></div>
+          <div class="fold"><div>報價 Q-…004 v1 <span class="num">3,150</span></div></div>
+          <div class="fold"><div>工單（1）<span class="chip ok">已完工</span></div></div>
+          <div class="fold"><div>收款紀錄（1）<svg class="i"><use href="#i-chev"/></svg></div></div>
+          <div class="fold"><div>時間軸 ・ 稽核<svg class="i"><use href="#i-chev"/></svg></div></div>
+        </div>
+        <div class="actbar"><button class="btn pri big">登錄收款</button><button class="btn big" style="flex:none;width:var(--touch)"><svg class="i"><use href="#i-more"/></svg></button></div>
+      </div></div>
+
+    <div class="ph"><p class="cap">報價編輯<small>合計常駐、儲存狀態在原位</small></p>
+      <div class="dev">
+        <div class="m-top"><button class="ib"><svg class="i"><use href="#i-back"/></svg></button><h1>Q-…004 v2</h1><span class="chip ok">已自動儲存</span></div>
+        <div class="scroll">
+          <div class="rcard"><div class="top"><span>#1 ・ 分離式冷氣清洗</span><button class="btn ghost" style="min-height:32px;padding:0 8px"><svg class="i"><use href="#i-more"/></svg></button></div>
+            <div class="meta" style="grid-template-columns:1fr 1fr 1fr"><div><span>數量</span><b class="num">2</b></div><div><span>單價</span><b class="num">2,000</b></div><div><span>金額</span><b class="num">4,000</b></div></div></div>
+          <div class="rcard"><div class="top"><span>#2 ・ 冷媒補充</span><span class="chip mute">待估價</span></div>
+            <div class="meta" style="grid-template-columns:1fr 1fr 1fr"><div><span>數量</span><b class="num">1</b></div><div><span>單價</span><b>—</b></div><div><span>金額</span><b>—</b></div></div></div>
+          <button class="btn big" style="width:100%"><svg class="i"><use href="#i-plus"/></svg>新增項目</button>
+        </div>
+        <div style="background:#fff;border-top:1px solid var(--line);box-shadow:var(--sh-bar);padding:10px 14px">
+          <div style="display:flex;justify-content:space-between;font-size:13px" class="muted"><span>小計 4,000 ・ 稅 200</span><span>1 項待估價</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin:2px 0 8px"><b>總計</b><b class="num" style="font-size:20px">NT$ 4,200</b></div>
+          <div style="display:flex;gap:8px"><button class="btn big" style="flex:1">儲存草稿</button><button class="btn pri big" style="flex:1.4">發出報價…</button></div>
+        </div>
+      </div></div>
+
+  </div>
+  <div class="callouts">
+    <div class="callout"><h4><span class="tag">新</span>「下一步」橫幅</h4><p>依案件階段只推一個動作（回覆報價／排程／登錄收款），省去在長頁面找按鈕。純前端，用既有 stage 欄位判斷。</p></div>
+    <div class="callout"><h4><span class="tag">新</span>款項進度條</h4><p>已收／應收一條線看完，不用讀三個數字。</p></div>
+    <div class="callout"><h4><span class="tag">新</span>報價合計常駐</h4><p>長報價往下捲時，總計與發出按鈕始終在拇指範圍。</p></div>
+    <div class="callout"><h4><span class="tag">新</span>chips 帶筆數與徽章</h4><p>案件待回覆、待收款數字直接顯示在 chips 與底部導覽。</p></div>
+  </div>
+</section>
+
+<!-- ======================= ③ 電腦版 ======================= -->
+<section class="pane" id="p-d">
+  <h2 class="sec">電腦版</h2>
+  <p class="lead">目前電腦版最大問題：地址把列撐高、欄位在 800–1100px 擠成多行、資訊只能一頁頁點進去才看得到。下面三個畫面是調整後的樣子。</p>
+
+  <div class="desk"><div class="cap"><span>總覽 ・ 1280px</span><span>頂列加入全域搜尋；今日施工依技師分組；待辦排序</span></div>
+    <div class="dapp">
+      <aside class="dside"><div class="brand">空調客戶維護<small>報價 · 案件 · 設備 · 收款</small></div>
+        <a class="on"><svg class="i"><use href="#i-home"/></svg><span class="lbl">總覽</span></a><a><svg class="i"><use href="#i-file"/></svg><span class="lbl">案件與報價</span><span class="cnt lbl">24</span></a><a><svg class="i"><use href="#i-cal"/></svg><span class="lbl">施工排程</span></a><a><svg class="i"><use href="#i-user"/></svg><span class="lbl">客戶</span></a><a><svg class="i"><use href="#i-money"/></svg><span class="lbl">收款</span><span class="cnt lbl">5</span></a><a><svg class="i"><use href="#i-gear"/></svg><span class="lbl">設定與匯入</span></a>
+      </aside>
+      <div class="dmain">
+        <div class="dbar"><div class="search"><svg class="i"><use href="#i-search"/></svg>搜尋客戶、電話、地址、案號、設備型號<kbd>/</kbd></div><div style="flex:1"></div><button class="btn acc"><svg class="i"><use href="#i-plus"/></svg>新增案件報價</button><span class="muted sm">管理者 ▾</span></div>
+        <div class="dpage">
+          <div class="topbar"><h1>總覽 <span class="muted" style="font-size:13px;font-weight:400">12/16 週三</span></h1></div>
+          <div class="kpis4">
+            <div class="kpi"><small>今日施工</small><b>3</b></div><div class="kpi"><small>待客戶回覆（超過 3 天 1 件）</small><b>1</b></div><div class="kpi"><small>已接受・待排程</small><b>0</b></div><div class="kpi alert"><small>未收款合計</small><b class="num">NT$ 37,430</b></div>
+          </div>
+          <div class="two">
+            <div class="card" style="padding:14px"><div class="sect-h" style="margin-top:0"><h3>今日施工（依技師）</h3><a class="sm" style="color:var(--pri)">看完整排程</a></div>
+              <div class="today-group">
+                <div class="card tech"><h4>技師甲 <span class="muted sm">2 件</span></h4><div class="job"><time class="num">08:00</time><div><b>林先生</b> <span class="chip warn">材料未備</span><div class="muted sm">大安區○○路 12 號</div></div></div><div class="job"><time class="num">14:00</time><div><b>林先生</b><div class="muted sm">大安區○○路 12 號</div></div></div></div>
+                <div class="card tech"><h4>技師乙 <span class="muted sm">1 件</span></h4><div class="job"><time class="num">10:30</time><div><b>示範社區管委會</b><div class="muted sm">板橋區○○路 1 號 B1</div></div></div></div>
+              </div></div>
+            <div class="sidecol"><div class="card"><h3 style="margin:0 0 8px">待辦事項</h3>
+              <div class="job" style="border:0"><span class="chip bad">逾期</span><div>報價待回覆 5 天：示範社區管委會</div></div>
+              <div class="job"><span class="chip warn">材料</span><div>08:00 工單材料未備</div></div>
+              <div class="job"><span class="chip info">收款</span><div>範例商行未收 2,150</div></div></div></div>
+          </div>
+        </div></div></div></div>
+
+  <div class="desk"><div class="cap"><span>案件列表 ・ 1280px</span><span>地址單行截斷、相對日期、hover 顯示列操作、chips 帶筆數、sticky 表頭</span></div>
+    <div class="dapp">
+      <aside class="dside"><div class="brand">空調客戶維護<small>報價 · 案件 · 設備 · 收款</small></div>
+        <a><svg class="i"><use href="#i-home"/></svg><span class="lbl">總覽</span></a><a class="on"><svg class="i"><use href="#i-file"/></svg><span class="lbl">案件與報價</span><span class="cnt lbl">24</span></a><a><svg class="i"><use href="#i-cal"/></svg><span class="lbl">施工排程</span></a><a><svg class="i"><use href="#i-user"/></svg><span class="lbl">客戶</span></a><a><svg class="i"><use href="#i-money"/></svg><span class="lbl">收款</span></a>
+      </aside>
+      <div class="dmain">
+        <div class="dbar"><div class="search"><svg class="i"><use href="#i-search"/></svg>搜尋客戶、電話、地址、案號、設備型號<kbd>/</kbd></div><div style="flex:1"></div><button class="btn acc"><svg class="i"><use href="#i-plus"/></svg>新增案件報價</button></div>
+        <div class="dpage">
+          <div class="topbar"><h1>案件與報價</h1></div>
+          <div class="chips" style="margin-bottom:12px"><button class="on">全部<small>24</small></button><button>待客戶回覆<small>3</small></button><button>待排程<small>2</small></button><button>施工中<small>4</small></button><button>待收款<small>5</small></button><button>已結案</button></div>
+          <div class="card" style="overflow:hidden"><table class="t">
+            <thead><tr><th>案號</th><th>客戶 / 地址</th><th>案件</th><th>階段</th><th>下次施工</th><th class="r">應收</th><th class="r">未收</th><th></th></tr></thead>
+            <tbody>
+              <tr><td class="num">C-261216-006</td><td><b>只有一個字的聯絡人</b><div class="addr">虛構市虛構路 5 號</div></td><td>未來施工<div class="muted sm">清洗</div></td><td><span class="chip info">已排程</span></td><td class="num">明天 13:30</td><td class="r num">12,600</td><td class="r num b" style="color:var(--bad)">12,600</td><td><div class="rowact"><button class="btn">開啟</button><button class="btn pri">排程</button></div></td></tr>
+              <tr><td class="num">C-261216-004</td><td><b>範例商行</b><div class="addr">範例市範例區範例街 9 號</div></td><td>店面窗型清洗<div class="muted sm">清洗</div></td><td><span class="chip warn">待收款</span></td><td class="muted">已完工</td><td class="r num">3,150</td><td class="r num b" style="color:var(--bad)">2,150</td><td><div class="rowact"><button class="btn">開啟</button><button class="btn pri">登錄收款</button></div></td></tr>
+              <tr><td class="num">C-261216-003</td><td><b>測試客戶甲</b><div class="addr">測試縣測試市虛構區非常非常長的示範路名一段二百三十四巷五十六弄七十八號十二樓之三</div></td><td>壁掛式清洗<div class="muted sm">清洗</div></td><td><span class="chip info">已排程</span></td><td class="num"><b>今天</b> 08:00</td><td class="r num">22,680</td><td class="r num b" style="color:var(--bad)">22,680</td><td><div class="rowact"><button class="btn">開啟</button></div></td></tr>
+              <tr><td class="num">C-261216-002</td><td><b>示範社區管理委員會</b><div class="addr">示範市示範區示範路 1 號 B1 機房</div></td><td>機房保養<div class="muted sm">保養</div></td><td><span class="chip mute">待客戶回覆</span> <span class="chip bad">5 天</span></td><td class="muted">尚未排程</td><td class="r num">104,999,999</td><td class="r muted">—</td><td><div class="rowact"><button class="btn">開啟</button><button class="btn pri">記錄決定</button></div></td></tr>
+            </tbody></table></div>
+        </div></div></div></div>
+
+  <div class="desk"><div class="cap"><span>案件詳情 ・ 1280px</span><span>雙欄：左邊工作區、右邊固定摘要（客戶／款項／下一步）</span></div>
+    <div class="dapp">
+      <aside class="dside rail"><div class="brand" style="padding:16px 0;text-align:center">空</div>
+        <a><svg class="i"><use href="#i-home"/></svg></a><a class="on"><svg class="i"><use href="#i-file"/></svg></a><a><svg class="i"><use href="#i-cal"/></svg></a><a><svg class="i"><use href="#i-user"/></svg></a><a><svg class="i"><use href="#i-money"/></svg></a>
+      </aside>
+      <div class="dmain">
+        <div class="dbar"><div class="search"><svg class="i"><use href="#i-search"/></svg>搜尋…<kbd>/</kbd></div><div style="flex:1"></div><button class="btn acc"><svg class="i"><use href="#i-plus"/></svg>新增案件報價</button></div>
+        <div class="dpage">
+          <div class="muted sm" style="margin-bottom:4px">案件與報價 › C-261216-004</div>
+          <div class="topbar"><h1>店面窗型清洗 <span class="chip warn">待收款</span></h1><button class="btn">編輯</button><button class="btn">＋ 建立工單</button><button class="btn"><svg class="i"><use href="#i-more"/></svg></button></div>
+          <div class="two">
+            <div>
+              <div class="card" style="padding:14px;margin-bottom:12px"><div class="sect-h" style="margin-top:0"><h3>報價</h3><button class="btn">＋ 新版本</button></div>
+                <table class="t"><thead><tr><th>項目</th><th class="r">數量</th><th class="r">單價</th><th class="r">金額</th></tr></thead><tbody><tr><td>窗型冷氣清洗</td><td class="r num">3</td><td class="r num">1,000</td><td class="r num">3,000</td></tr><tr><td>出車費</td><td class="r num">1</td><td class="r num">150</td><td class="r num">150</td></tr></tbody></table></div>
+              <div class="card" style="padding:14px;margin-bottom:12px"><h3 style="margin:0 0 6px">工單</h3><div class="job" style="border:0"><time class="num">12/10</time><div>WO-…-01 <span class="chip ok">已完工</span> ・ 技師甲</div></div></div>
+              <div class="card" style="padding:14px"><h3 style="margin:0 0 6px">時間軸</h3><ul class="tl"><li><time>12/12 16:20</time>登錄收款 NT$ 1,000（現金）</li><li><time>12/10 11:05</time>工單完工</li><li><time>12/08 09:30</time>客戶接受報價</li></ul></div>
+            </div>
+            <div class="sidecol sticky">
+              <div class="next" style="margin-bottom:12px"><div class="t"><b>下一步：登錄收款</b><span class="sm muted">未收 NT$ 2,150</span></div><button class="btn pri">登錄</button></div>
+              <div class="card"><h3 style="margin:0 0 8px">款項</h3><div class="prog" style="margin-bottom:8px"><i class="a" style="width:32%"></i></div><div style="display:flex;justify-content:space-between" class="num"><span class="muted sm">已收 1,000</span><b>應收 3,150</b></div></div>
+              <div class="card"><h3 style="margin:0 0 8px">客戶</h3><dl class="kv"><dt>名稱</dt><dd>範例商行</dd><dt>電話</dt><dd class="num">0900-000-000</dd><dt>地址</dt><dd>範例市範例區範例街 9 號</dd><dt>來源</dt><dd>LINE</dd></dl></div>
+            </div>
+          </div>
+        </div></div></div></div>
+  <div class="callouts">
+    <div class="callout"><h4><span class="tag">新</span>全域搜尋（按 / ）</h4><p>一個搜尋框找客戶、電話、地址、案號、設備型號；目前要先進對應頁面才能搜。</p></div>
+    <div class="callout"><h4><span class="tag">新</span>側欄圖示軌</h4><p>視窗 821–1100px 時側欄自動收成 64px，內容區多出約 150px，表格不再擠成多行。</p></div>
+    <div class="callout"><h4><span class="tag">新</span>表格列操作</h4><p>滑過列才顯示「開啟／排程／登錄收款」等下一步按鈕，少點一次進詳情。</p></div>
+    <div class="callout"><h4><span class="tag">新</span>詳情雙欄＋固定摘要</h4><p>不用上下捲找款項與客戶資料；「下一步」永遠在右上。</p></div>
+  </div>
+</section>
+
+<!-- ======================= ④ 建議 ======================= -->
+<section class="pane" id="p-s">
+  <h2 class="sec">還能更好用的地方（依「效益／風險」排序，請勾選要做的）</h2>
+  <p class="lead">全部是前端組合既有資料與 API，不改業務邏輯與資料庫；標「需後端」的另外說明。</p>
+  <div class="specs">
+    <div class="card"><h3>A. 建議一定做（效益高、風險低）</h3><table>
+      <tr><td>A1</td><td><b>案件「下一步」橫幅</b>（手機＋電腦）：依階段推薦 1 個動作，並成為詳情頁底部固定主按鈕。</td></tr>
+      <tr><td>A2</td><td><b>款項進度條</b>：案件詳情、案件卡、收款頁共用。</td></tr>
+      <tr><td>A3</td><td><b>列表地址單行截斷＋相對日期</b>（今天／明天）：修掉電腦版列被長地址撐高。</td></tr>
+      <tr><td>A4</td><td><b>案件列表 chips 帶筆數</b>（待回覆／待排程／待收款）：電腦與手機一致；目前電腦版只有兩個下拉。</td></tr>
+      <tr><td>A5</td><td><b>側欄圖示軌</b>（821–1100px）：解決小筆電表格擠壓。</td></tr>
+      <tr><td>A6</td><td><b>預設密碼提示</b>改為可收合的細橫條，不再佔滿頂端。</td></tr>
+    </table></div>
+    <div class="card"><h3>B. 值得做（效益中）</h3><table>
+      <tr><td>B1</td><td><b>全域搜尋</b>（按 / 或點頂列）：客戶、電話、地址、案號、型號；先用既有各列表 API 並行查詢。</td></tr>
+      <tr><td>B2</td><td><b>總覽依技師分組</b>今日施工，並把「待辦事項」依緊急度排序（逾期 → 材料 → 收款）。</td></tr>
+      <tr><td>B3</td><td><b>案件詳情電腦版雙欄</b>＋右側固定摘要；手機維持單欄收合。</td></tr>
+      <tr><td>B4</td><td><b>報價編輯合計常駐</b>（手機底部、電腦右側）與「已自動儲存」狀態。</td></tr>
+      <tr><td>B5</td><td><b>表格列 hover 操作</b>（開啟／排程／登錄收款）。</td></tr>
+      <tr><td>B6</td><td><b>鍵盤</b>：/ 搜尋、N 新增案件、Esc 關閉視窗；所有按鈕有可見焦點框。</td></tr>
+    </table></div>
+    <div class="card"><h3>C. 之後再說（效益小或需後端）</h3><table>
+      <tr><td>C1</td><td>表格密度切換（舒適／緊湊）與欄位顯示記憶。</td></tr>
+      <tr><td>C2</td><td>最近瀏覽的案件／客戶（localStorage）。</td></tr>
+      <tr><td>C3</td><td>離線提示與表單草稿自動保存（現場網路不穩時）。需評估。</td></tr>
+      <tr><td>C4</td><td>案件「逾期天數」由後端算（目前可前端用發出日估算）。需後端。</td></tr>
+      <tr><td>C5</td><td>深色模式。與現場使用關係小，不建議。</td></tr>
+    </table></div>
+    <div class="card"><h3>驗收方式（確認原型後）</h3><table>
+      <tr><td>順序</td><td>① 抽出 token 與共用元件 → ② 手機／電腦逐頁套用 → ③ 每批跑 pytest ＋瀏覽器掃描（8 寬度 × 全路由）→ ④ Codex 審查 → ⑤ 報告。</td></tr>
+      <tr><td>桌面寬度</td><td>1440 / 1280 / 1100 / 1000 / 900；手機 375 / 414 / 360 / 320。</td></tr>
+      <tr><td>不碰</td><td>業務規則、API、資料庫；不 push、不重啟 8001 除非你授權。</td></tr>
+    </table></div>
+  </div>
+</section>
+
+<script>
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id===b.dataset.p));
+  scrollTo(0,0);
+});
+</script>
+</body>
+</html>
