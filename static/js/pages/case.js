@@ -1,6 +1,8 @@
 import { ApiError, download, get, patch, post, uuid } from '../api.js';
 import { chip, confirmBox, dialog, dt, empty, fail, field, h, inp, money, num, sel, stageChip, STAGE, respList, todayStr, toast, val, vChip, woChip, day, phoneLink, navButtons, foldBlock, overflowMenu, SOURCES, nextBanner, progressBar } from '../ui.js';
-import { photoGrid, uploadDialog } from '../photos.js';
+import { imgUrl, photoGrid, uploadDialog } from '../photos.js';
+import { completeWorkOrder } from './workorder.js';
+import { addressUnits, editWorkOrderUnits, workOrderUnitPicker } from '../workorder-units.js';
 
 const STEPS = [['quoting', '報價'], ['awaiting', '客戶回覆'], ['to_schedule', '排程'], ['in_progress', '施工'], ['awaiting_payment', '收款'], ['closed', '結案']];
 const ORDER = ['quoting', 'awaiting', 'rejected', 'to_schedule', 'scheduled', 'in_progress', 'awaiting_payment', 'ready_to_close', 'closed'];
@@ -123,7 +125,7 @@ export default async function (root, ctx) {
     if (!open) return a;
     if (v.status === 'draft') a.push(h('a.btn.sm.pri', { href: '#/quote/' + v.id }, '繼續編輯'));
     else {
-      a.push(h('a.btn.sm', { href: '#/print/quote/' + v.id, target: '_blank' }, '預覽 / 列印'));
+      a.push(h('a.btn.sm', { href: '#/print/quote/' + v.id }, '預覽 / 列印'));
       a.push(minor[minor.push(B('下載 Excel', () => download(`/api/quote-versions/${v.id}/excel`, `${q.quote_no}-v${v.version_no}.xlsx`))) - 1]);
       if (v.state === 'issued' || v.state === 'expired') {
         a.push(minor[minor.push(B('記錄已交付', async () => deliverDialog(v.id))) - 1]);
@@ -168,18 +170,84 @@ export default async function (root, ctx) {
 
   // ---------- 工單 ----------
   function workSection(k, open) {
-    const woAct = (w) => w.status === 'done' ? h('a.btn.sm', { href: '#/wo/' + w.id }, '報告') : (open && w.status !== 'cancelled' ? h('button.btn.sm.w', { onclick: () => woEditDialog(w) }, '編輯') : null);
+    const woAct = (w) => {
+      if (w.status === 'cancelled') return null;
+      const linkUnits = ctx.user.role !== 'viewer' ? h('button.btn.sm', { onclick: () => editWorkOrderUnits(w.id, reload, ctx.alive) }, '機組關聯') : null;
+      if (w.status === 'done') return h('div.row', linkUnits, h('a.btn.sm', { href: '#/wo/' + w.id }, '報告'));
+      if (!open) return linkUnits;
+      const label = { scheduled: '開始施工', in_progress: '完工', waiting_material: '恢復施工' }[w.status];
+      return h('div.row',
+        ctx.user.role !== 'viewer' && label ? h('button.btn.sm.pri', { onclick: (e) => changeWorkOrder(w, e.currentTarget) }, label) : null,
+        linkUnits, h('button.btn.sm.w', { onclick: () => woEditDialog(w) }, '編輯'));
+    };
     const rem = k.allocation.filter(a => a.remaining > 0);
     const sec = h('div.card', h('header', h('h2', '工單 / 施工'), open && rem.length ? h('button.btn.pri.w', { onclick: () => woDialog(k) }, '＋ 建立工單') : null));
     if (k.allocation.length) sec.append(respList({ rows: k.allocation, numCols: [2, 3, 4], head: ['已接受項目', '報價單', '總數', '已派', '尚可派'],
       cells: (a) => [a.name, { c: a.quote_no, cls: '.muted' }, a.qty + ' ' + a.unit, a.allocated, a.remaining > 0 ? h('b', a.remaining) : '0'],
       card: (a) => ({ top: a.quote_no, title: a.name, meta: [['總數', a.qty + ' ' + a.unit], ['已派', a.allocated], ['尚可派', a.remaining > 0 ? h('b', a.remaining) : '0']] }) }));
     else sec.append(h('div.muted', '客戶接受報價後，才能建立工單。'));
-    if (k.work_orders.length) sec.append(h('div', { style: 'margin-top:10px' }, respList({ rows: k.work_orders, head: ['工單', '日期', '技師', '狀態', ''],
-      cells: (w) => [h('a', { href: '#/wo/' + w.id }, w.wo_no), (w.scheduled_date || '未排程') + ' ' + (w.scheduled_time || ''), w.tech_name || '—', [woChip(w.status), w.materials_ready ? null : chip(' 材料未備', 'warn')], { c: woAct(w), cls: '.right' }],
+    if (k.work_orders.length) sec.append(h('div', { style: 'margin-top:10px' }, respList({ rows: k.work_orders, head: ['工單', '日期', '技師', '狀態', '施工照片', '操作'],
+      cells: (w) => [h('a', { href: '#/wo/' + w.id }, w.wo_no), (w.scheduled_date || '未排程') + ' ' + (w.scheduled_time || ''), w.tech_name || '—', [woChip(w.status), w.materials_ready ? null : chip(' 材料未備', 'warn')], workPhotoActions(k, w), { c: woAct(w), cls: '.right' }],
       card: (w) => ({ top: (w.scheduled_date || '未排程') + ' ' + (w.scheduled_time || ''), badge: woChip(w.status), title: h('a', { href: '#/wo/' + w.id }, w.wo_no), sub: '技師：' + (w.tech_name || '—'),
-        lines: w.materials_ready ? null : h('div.rc-line', chip('材料未備', 'warn')), foot: woAct(w) ? h('div.rc-line', woAct(w)) : null }) })));
+        lines: h('div', w.materials_ready ? null : h('div.rc-line', chip('材料未備', 'warn')), h('div.rc-line', workPhotoActions(k, w))), foot: woAct(w) ? h('div.rc-line', woAct(w)) : null }) })));
     return sec;
+  }
+  function workPhotoActions(k, w) {
+    const canEdit = ctx.user.role !== 'viewer' && w.status !== 'cancelled';
+    const defaultCategory = w.status === 'done' ? '施工後' : ['in_progress', 'waiting_material'].includes(w.status) ? '施工中' : '施工前';
+    return h('div.row',
+      h('button.btn.sm', { onclick: () => viewWorkPhotos(w) }, w.photo_count == null ? '查看照片' : `${w.photo_count} 張`),
+      canEdit ? h('button.btn.sm', { onclick: () => uploadDialog({ targetType: 'work_order', targetId: w.id, categories: cats, defaultCategory, onDone: reload }) }, '＋ 上傳') : null,
+      canEdit ? h('button.btn.sm', { onclick: () => selectCasePhotos(k, w) }, '選取案件照片') : null);
+  }
+  async function viewWorkPhotos(w) {
+    try {
+      const detail = await get('/api/workorders/' + w.id);
+      if (!ctx.alive()) return;
+      dialog({ title: `${w.wo_no} 施工照片（${detail.photos.length} 張）`, wide: true, body: photoGrid(detail.photos, { canEdit: false }), actions: [{ label: '關閉', onclick() { } }] });
+    } catch (e) { fail(e); }
+  }
+  async function selectCasePhotos(k, w) {
+    try {
+      const detail = await get('/api/workorders/' + w.id);
+      if (!ctx.alive()) return;
+      const linked = new Set(detail.photos.map(p => p.attachment_id));
+      const available = (k.photos || []).filter(p => !linked.has(p.attachment_id));
+      if (!available.length) { toast('沒有尚未關聯的案件照片', 'info'); return; }
+      const choices = available.map(p => {
+        const check = h('input', { type: 'checkbox', style: 'width:auto' });
+        const figure = h('figure', h('img', { src: imgUrl(p.attachment_id), alt: p.caption || p.category, loading: 'lazy', style: 'cursor:pointer', onclick: () => check.click() }),
+          h('figcaption', h('label.row', check, h('b', p.category)), p.caption || ''));
+        check.addEventListener('change', () => figure.classList.toggle('sel', check.checked));
+        return { p, check, figure };
+      });
+      const all = h('input', { type: 'checkbox', style: 'width:auto', onchange: () => { choices.forEach(x => { x.check.checked = all.checked; x.figure.classList.toggle('sel', all.checked); }); } });
+      choices.forEach(x => x.check.addEventListener('change', () => { all.checked = choices.every(y => y.check.checked); }));
+      dialog({ title: `選取案件照片 ・ ${w.wo_no}`, wide: true, body: h('div', h('p.muted', '勾選要關聯至此工單的照片，原本的案件照片會保留。'), h('label.row', all, '全選'), h('div.photos', choices.map(x => x.figure))),
+        actions: [{ label: '取消', onclick() { } }, { label: '關聯照片', kind: 'pri', async onclick() {
+          const link_ids = choices.filter(x => x.check.checked).map(x => x.p.link_id);
+          if (!link_ids.length) { toast('請至少選取一張照片', 'err'); return false; }
+          const result = await post(`/api/workorders/${w.id}/case-photos`, { link_ids });
+          toast(`已關聯 ${result.linked} 張照片`, 'ok');
+          await reload();
+        } }] });
+    } catch (e) { fail(e); }
+  }
+  async function changeWorkOrder(w, btn) {
+    btn.disabled = true;
+    try {
+      if (w.status === 'in_progress') {
+        const detail = await get('/api/workorders/' + w.id);
+        if (!ctx.alive()) return;
+        if (detail.status !== 'in_progress') { await reload(); return; }
+        await completeWorkOrder(detail, reload);
+      } else {
+        await post(`/api/workorders/${w.id}/status`, { status: 'in_progress' });
+        toast(w.status === 'waiting_material' ? '已恢復施工' : '已開始施工', 'ok');
+        await reload();
+      }
+    } catch (e) { fail(e); }
+    finally { btn.disabled = false; }
   }
   async function woEditDialog(w) {
     const techs = (await get('/api/users/techs')).items;
@@ -197,19 +265,21 @@ export default async function (root, ctx) {
       } }] });
   }
   async function woDialog(k) {
-    const techs = (await get('/api/users/techs')).items;
+    const [techResponse, units] = await Promise.all([get('/api/users/techs'), addressUnits(k.address.id)]);
+    const techs = techResponse.items;
     if (!ctx.alive()) return;
-    const rows = k.allocation.filter(a => a.remaining > 0).map(a => ({ a, use: h('input', { type: 'checkbox', style: 'width:auto' }), qty: h('input', { type: 'number', value: a.remaining, min: 0.01, max: a.remaining, step: 'any', style: 'width:80px' }) }));
     const date = inp('d', '', { type: 'date' }), time = inp('t', '', { type: 'time' }), tech = sel('tech', [['', '（未指派）'], ...techs.map(t => [t.id, t.display_name])], ''), mat = h('input', { type: 'checkbox', checked: true, style: 'width:auto' }), notes = h('textarea', { placeholder: '現場注意事項（給技師看）' });
+    const rows = k.allocation.filter(a => a.remaining > 0).map(a => ({ a, use: h('input', { type: 'checkbox', style: 'width:auto' }), qty: h('input', { type: 'number', value: a.remaining, min: 0.01, max: a.remaining, step: 'any', style: 'width:80px' }), picker: workOrderUnitPicker(units, (a.units || []).map(u => u.id), false, () => date.value) }));
+    date.addEventListener('change', () => rows.forEach(row => row.picker.refresh()));
     const allBox = h('input', { type: 'checkbox', title: '全選', style: 'width:auto', onchange: () => rows.forEach(r => { r.use.checked = allBox.checked; }) });
     rows.forEach(r => r.use.addEventListener('change', () => { allBox.checked = rows.every(x => x.use.checked); }));
     const key = uuid();
-    dialog({ title: '建立工單', wide: true, body: h('div', h('table.t', h('thead', h('tr', h('th', allBox), h('th', '項目（全選）'), h('th.num', '尚可派'), h('th', '這張工單派'))),
-      h('tbody', rows.map(r => h('tr', h('td', r.use), h('td', r.a.name, h('div.small.muted', r.a.quote_no)), h('td.num', r.a.remaining + ' ' + r.a.unit), h('td', r.qty))))),
+    dialog({ title: '建立工單', wide: true, body: h('div', h('label.row', allBox, '全選施工項目'), h('p.small.muted', '已帶入報價指定的機組；同一空調系統的機組會一起關聯。'),
+      rows.map(r => h('div.card', h('div.row', h('label.row', r.use, h('b', r.a.name)), h('span.small.muted', r.a.quote_no), h('span.small', `尚可派 ${r.a.remaining} ${r.a.unit}`), h('label.row', '派工數量', r.qty)), r.picker.element)),
       h('div.grid3', { style: 'margin-top:10px' }, field('施工日期（可留空）', date), field('時間', time), field('技師', tech)),
       h('label.row', mat, '材料 / 設備已備妥'), field('備註', notes)),
       actions: [{ label: '取消', onclick() { } }, { label: '建立', kind: 'pri', async onclick() {
-        const lines = rows.filter(r => r.use.checked).map(r => ({ quote_line_id: r.a.line_id, qty: Number(r.qty.value) }));
+        const lines = rows.filter(r => r.use.checked).map(r => ({ quote_line_id: r.a.line_id, qty: Number(r.qty.value), unit_ids: r.picker.value() }));
         if (!lines.length) { toast('請勾選要派的項目', 'err'); return false; }
         await post(`/api/cases/${id}/workorders`, { scheduled_date: date.value || null, scheduled_time: time.value, tech_id: tech.value ? Number(tech.value) : null, materials_ready: mat.checked, notes: notes.value, lines }, { idem: key });
         toast('已建立工單', 'ok'); reload();

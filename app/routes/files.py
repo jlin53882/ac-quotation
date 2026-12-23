@@ -10,7 +10,7 @@ import threading
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 import app.config as cfg
@@ -134,6 +134,32 @@ async def upload(file: UploadFile = File(...), target_type: str = Form(...), tar
         except sqlite3.IntegrityError:
             lid = one(conn, f"SELECT id FROM attachment_links WHERE attachment_id=? AND {col}=?", (aid, target_id))["id"]
         return {"attachment_id": aid, "link_id": lid}
+
+
+class CasePhotoLinks(BaseModel):
+    link_ids: list[int] = Field(min_length=1)
+
+
+@router.post("/workorders/{wid}/case-photos")
+def link_case_photos(wid: int, req: CasePhotoLinks, user: dict = Depends(staff)):
+    with tx() as conn:
+        w = must(conn, "SELECT case_id,status,wo_no FROM work_orders WHERE id=?", (wid,), "工單不存在")
+        if w["status"] == "cancelled":
+            raise HTTPException(status_code=409, detail="已取消的工單不能關聯照片")
+        linked = 0
+        for lid in dict.fromkeys(req.link_ids):
+            photo = one(conn, "SELECT attachment_id,category,caption FROM attachment_links WHERE id=? AND case_id=?", (lid, w["case_id"]))
+            if not photo:
+                raise HTTPException(status_code=422, detail="只能關聯本案件的照片")
+            added = conn.execute(
+                "INSERT INTO attachment_links(attachment_id,category,caption,work_order_id,created_by) VALUES (?,?,?,?,?) "
+                "ON CONFLICT(attachment_id,work_order_id) WHERE work_order_id IS NOT NULL DO NOTHING",
+                (photo["attachment_id"], photo["category"], photo["caption"], wid, user["id"]),
+            ).rowcount
+            if added:
+                linked += added
+                audit(conn, user, "attachment", photo["attachment_id"], "link_workorder", w["wo_no"])
+        return {"linked": linked}
 
 
 @router.get("/files/{aid}")

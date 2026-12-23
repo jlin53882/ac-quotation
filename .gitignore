@@ -3,6 +3,9 @@ __pycache__/
 *.pyc
 .pytest_cache/
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 *.db.bak*
 exports/
 *.bak
@@ -14,3 +17,4 @@ webhook.local.ps1
 server.log
 
 uploads/
+.codex-attachments/

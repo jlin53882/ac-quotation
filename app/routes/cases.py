@@ -186,7 +186,9 @@ def get_case(cid: int, user: dict = Depends(staff_read)):
         voided = {p["voids_payment_id"] for p in k["payments"] if p["voids_payment_id"]}
         for p in k["payments"]:
             p["voided"] = p["id"] in voided
-        k["work_orders"] = many(conn, "SELECT w.*,u.display_name AS tech_name FROM work_orders w LEFT JOIN users u ON u.id=w.tech_id WHERE case_id=? ORDER BY id", (cid,))
+        k["work_orders"] = many(conn, "SELECT w.*,u.display_name AS tech_name,"
+                                "(SELECT COUNT(*) FROM attachment_links l WHERE l.work_order_id=w.id) AS photo_count "
+                                "FROM work_orders w LEFT JOIN users u ON u.id=w.tech_id WHERE w.case_id=? ORDER BY w.id", (cid,))
         k["allocation"] = qs.allocation(conn, cid)
         k["timeline"] = many(conn, "SELECT at,action,detail,entity,entity_id FROM audit_log WHERE (entity='case' AND entity_id=?) ORDER BY id DESC LIMIT 100", (cid,))
         k["photos"] = many(conn, "SELECT l.id AS link_id,l.attachment_id,l.category,l.caption,l.work_order_id,l.created_at FROM attachment_links l WHERE l.case_id=? ORDER BY l.id", (cid,))
@@ -529,6 +531,7 @@ def get_snapshot(vid: int, user: dict = Depends(staff_read)):
         if not v["snapshot_json"]:
             raise HTTPException(status_code=409, detail="草稿尚無正式內容，請先發出")
         snap = qs.normalize_snapshot(json.loads(v["snapshot_json"]))
+        snap["case_id"] = one(conn, "SELECT case_id FROM quotes WHERE id=?", (v["quote_id"],))["case_id"]
         snap["state"] = qs.version_state(conn, v)
         snap["company"] = {r["key"]: r["value"] for r in conn.execute("SELECT key,value FROM settings WHERE key LIKE 'company_%'")}
         return snap

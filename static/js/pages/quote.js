@@ -136,6 +136,11 @@ export default async function (root, ctx) {
     h('div.topbar.qtop', h('div', h('div.crumbs', h('a', { href: '#/cases/' + data.case.id }, data.case.case_no + ' ' + (data.case.title || '')), ' › 報價編輯'),
       h('h1', data.quote.quote_no + ' v' + V.version_no, ' ', vChip('draft'), data.quote.kind === 'addendum' ? chip(' 追加單', 'info') : null)),
       h('div.grow'), qtotTop, stat,
+      h('button.btn', { type: 'button', onclick: async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        try { await save(); if (ctx.alive()) ctx.go('cases/' + data.case.id); } catch { } finally { btn.disabled = false; }
+      } }, '返回案件'),
       h('button.btn', { onclick: () => save().then(() => toast('已儲存', 'ok')).catch(() => { }) }, '儲存草稿'),
       h('button.btn.pri', { onclick: async (e) => {
         try { await save(); } catch { return; }

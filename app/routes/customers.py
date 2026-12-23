@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from app.api import admin, audit, many, must, one, run_idempotent, staff, staff_read, any_user, today
 from app.database import get_db, now_iso, tx
 from app.migrate import normalize_phone
+from app.services.equipment import SHARED_UNIT_FIELDS, eligible_system_ids, system_members, work_order_date
 
 router = APIRouter(prefix="/api", tags=["customers"])
 
@@ -377,10 +378,21 @@ def get_unit(uid: int, user: dict = Depends(staff_read)):
     conn = get_db()
     try:
         u = must(conn, "SELECT * FROM units WHERE id=?", (uid,), "設備不存在")
-        u["history"] = many(conn,
-            "SELECT DISTINCT k.id AS case_id,k.case_no,k.title,w.id AS work_order_id,w.wo_no,w.scheduled_date,w.completed_at,w.status "
+        members = system_members(conn, uid)
+        u["system_unit_ids"] = [member["id"] for member in members if member["id"] != uid]
+        unit_ids = [uid, *u["system_unit_ids"]]
+        placeholders = ",".join("?" for _ in unit_ids)
+        linked = many(conn,
+            "SELECT DISTINCT k.id AS case_id,k.case_no,k.title,w.id AS work_order_id,w.wo_no,w.scheduled_date,w.completed_at,w.status,w.created_at,wu.unit_id AS linked_unit_id "
             "FROM work_order_units wu JOIN work_order_lines wl ON wl.id=wu.work_order_line_id "
-            "JOIN work_orders w ON w.id=wl.work_order_id JOIN cases k ON k.id=w.case_id WHERE wu.unit_id=? ORDER BY w.id DESC", (uid,))
+            f"JOIN work_orders w ON w.id=wl.work_order_id JOIN cases k ON k.id=w.case_id WHERE wu.unit_id IN ({placeholders}) ORDER BY w.id DESC", unit_ids)
+        history = {}
+        for row in linked:
+            if row["linked_unit_id"] == uid or row["linked_unit_id"] in eligible_system_ids(members, uid, work_order_date(row)):
+                row.pop("linked_unit_id")
+                row.pop("created_at")
+                history[row["work_order_id"]] = row
+        u["history"] = list(history.values())
         u["photos"] = many(conn, "SELECT l.id AS link_id,l.attachment_id,l.category,l.caption,l.created_at FROM attachment_links l WHERE l.unit_id=? ORDER BY l.id DESC", (uid,))
         return u
     finally:
@@ -400,6 +412,12 @@ def patch_unit(uid: int, req: UnitPatch, user: dict = Depends(staff)):
                 raise HTTPException(status_code=422, detail="系統不屬於同一地址")
         if data:
             conn.execute(f"UPDATE units SET {', '.join(k + '=?' for k in data)} WHERE id=?", [*data.values(), uid])
+            shared = {k: data[k] for k in SHARED_UNIT_FIELDS if k in data and data[k] != u[k]}
+            if shared:
+                for member in system_members(conn, uid):
+                    if member["id"] != uid:
+                        conn.execute(f"UPDATE units SET {', '.join(k + '=?' for k in shared)} WHERE id=?", [*shared.values(), member["id"]])
+                        audit(conn, user, "unit", member["id"], "update", "同系統共用資料同步：" + ",".join(shared))
         audit(conn, user, "unit", uid, "update", ",".join(data))
         return {"ok": True}
 

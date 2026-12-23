@@ -38,6 +38,30 @@ def test_js_syntax():
         assert r.returncode == 0, f"{f.name}: {r.stderr.decode(errors='ignore')[:300]}"
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="node 不存在")
+def test_report_photo_drag_moves_and_swaps_rows():
+    import json
+    module = json.dumps((STATIC / "js" / "report-photo-layout.js").as_uri())
+    script = f"""import assert from 'node:assert/strict';
+import {{ moveReportPhoto }} from {module};
+const rows = [[1, 2], [3, 4], [5, 6, 7, 8]];
+assert(moveReportPhoto(rows, 2, {{row: 0, aid: 1, after: false}}));
+assert.deepEqual(rows, [[2, 1], [3, 4], [5, 6, 7, 8]]);
+assert(moveReportPhoto(rows, 3, {{row: 0, aid: 1, after: true}}));
+assert.deepEqual(rows, [[2, 1, 3], [4], [5, 6, 7, 8]]);
+assert(moveReportPhoto(rows, 4, {{row: 0, aid: null}}));
+assert.deepEqual(rows, [[2, 1, 3, 4], [5, 6, 7, 8]]);
+assert(moveReportPhoto(rows, 5, {{row: 0, aid: 1}}));
+assert.deepEqual(rows, [[2, 5, 3, 4], [1, 6, 7, 8]]);
+assert(!moveReportPhoto(rows, 1, {{row: 0, aid: null}}));
+assert(moveReportPhoto(rows, 3, {{row: null, aid: null}}));
+assert.deepEqual(rows, [[2, 5, 4], [1, 6, 7, 8], [3]]);
+assert(!moveReportPhoto(rows, 3, {{row: 2, aid: 3}}));
+"""
+    result = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
 def test_pages_served(client):
     for path in ("/", "/login.html"):
         r = client.get(path)

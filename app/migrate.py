@@ -105,7 +105,8 @@ def _ensure_customer_cols(conn):
 def _ensure_additive_cols(conn):
     """已是目前版本的資料庫：只補「新增欄位」（單一交易、冪等、不動既有資料）。"""
     need = ("users" in _tables(conn) and not {"active", "last_login_at"} <= set(_cols(conn, "users"))) or \
-           ("cases" in _tables(conn) and "source" not in _cols(conn, "cases"))
+           ("cases" in _tables(conn) and "source" not in _cols(conn, "cases")) or \
+           ("completion_report_photos" in _tables(conn) and "row_no" not in _cols(conn, "completion_report_photos"))
     if not need:
         return
     conn.execute("BEGIN IMMEDIATE")
@@ -113,6 +114,8 @@ def _ensure_additive_cols(conn):
         if "users" in _tables(conn):
             _ensure_user_cols(conn)
         _ensure_case_cols(conn)
+        if "completion_report_photos" in _tables(conn) and "row_no" not in _cols(conn, "completion_report_photos"):
+            conn.execute("ALTER TABLE completion_report_photos ADD COLUMN row_no INTEGER CHECK (row_no IS NULL OR row_no >= 0)")
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")

@@ -58,6 +58,115 @@ def test_quote_line_unit_must_belong_to_case_address(client):
     assert r.status_code == 422
 
 
+def test_system_units_sync_shared_fields_and_workorder_history(client):
+    import app.config as cfg
+
+    _, aid, case_id = setup_case(client)
+    groups = []
+    for kind, indoor_count in (("one_to_one", 1), ("one_to_two", 2), ("multi", 3)):
+        units = [{"unit_type": "outdoor", "location": "陽台", "model": "OUT", "serial": "OUT123", "floor": "屋頂", "capacity": "3"}]
+        units += [{"unit_type": "indoor", "location": f"房間{i}", "model": f"IN{i}", "serial": f"IN123{i}", "floor": str(i), "capacity": "1"} for i in range(indoor_count)]
+        response = client.post(f"/api/addresses/{aid}/systems", json={"name": kind, "kind": kind, "units": units})
+        assert response.status_code == 201
+        ids = response.json()["unit_ids"]
+        shared = {"brand": "禾聯", "refrigerant": "R32", "installed_on": "2020-01-01", "warranty_until": "2030-01-01", "notes": "共用備註"}
+        assert client.patch(f"/api/units/{ids[1]}", json={**shared, "location": "客廳", "model": "IN-EDIT"}).status_code == 200
+        for index, uid in enumerate(ids):
+            detail = client.get(f"/api/units/{uid}").json()
+            assert all(detail[key] == value for key, value in shared.items())
+            assert detail["location"] == ("客廳" if index == 1 else units[index]["location"])
+            assert detail["model"] == ("IN-EDIT" if index == 1 else units[index]["model"])
+            assert all(detail[key] == units[index][key] for key in ("serial", "floor", "capacity"))
+        assert client.patch(f"/api/units/{ids[0]}", json={"brand": "大金", "location": "屋外"}).status_code == 200
+        assert client.get(f"/api/units/{ids[1]}").json()["brand"] == "大金"
+        assert client.get(f"/api/units/{ids[1]}").json()["location"] == "客廳"
+        groups.append(ids)
+
+    issued_accepted(client, case_id, [priced("清洗", 1000, unit_ids=[group[1]]) for group in groups])
+    allocation = client.get(f"/api/cases/{case_id}").json()["allocation"]
+    w = client.post(f"/api/cases/{case_id}/workorders", json={"scheduled_date": "2020-02-01", "lines": [{"quote_line_id": line["line_id"], "qty": 1} for line in allocation]}).json()["id"]
+    for status in ("in_progress", "done"):
+        assert client.post(f"/api/workorders/{w}/status", json={"status": status}).status_code == 200
+    detail = client.get(f"/api/workorders/{w}").json()
+    assert [line["unit_ids"] for line in detail["lines"]] == groups
+    for group in groups:
+        for uid in group:
+            assert client.get(f"/api/units/{uid}").json()["history"][0]["work_order_id"] == w
+
+    # 舊工單只關聯其中一台，也會顯示在同系統的其他機組。
+    with sqlite3.connect(cfg.DB_PATH) as conn:
+        conn.execute("UPDATE work_orders SET completed_at='2020-02-01 10:00:00' WHERE id=?", (w,))
+        conn.execute("DELETE FROM work_order_units WHERE work_order_line_id=? AND unit_id<>?", (detail["lines"][0]["id"], groups[0][1]))
+    assert client.get(f"/api/units/{groups[0][0]}").json()["history"][0]["work_order_id"] == w
+    assert client.get(f"/api/workorders/{w}").json()["lines"][0]["unit_ids"] == groups[0]
+    endpoint = f"/api/workorders/{w}/units"
+    assert client.put(endpoint, json={"lines": [{"work_order_line_id": detail["lines"][0]["id"], "base_unit_ids": groups[0], "unit_ids": [groups[0][0]]}]}).status_code == 200
+    with sqlite3.connect(cfg.DB_PATH) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM work_order_units WHERE work_order_line_id=?", (detail["lines"][0]["id"],)).fetchone()[0] == 2
+
+    # 汰換後的新機不會因同系統有舊工單就繼承汰換前的歷史。
+    old = groups[1][1]
+    new = client.post(f"/api/units/{old}/replace", json={"unit_type": "indoor", "location": "新室內機"}).json()["id"]
+    assert client.get(f"/api/units/{new}").json()["history"] == []
+    assert client.get(f"/api/units/{old}").json()["history"][0]["work_order_id"] == w
+    assert client.get(f"/api/workorders/{w}").json()["lines"][1]["unit_ids"] == groups[1]
+
+
+def test_workorder_units_inherit_and_can_be_linked_after_close(client):
+    _, address_id, case_id = setup_case(client)
+    _, foreign_address, foreign_case = setup_case(client)
+    def unit(address, location):
+        return client.post(f"/api/addresses/{address}/units", json={"unit_type": "standalone", "location": location}).json()["id"]
+
+    first, second = unit(address_id, "客廳"), unit(address_id, "臥室")
+    foreign = unit(foreign_address, "其他地址")
+    tech_id = mk_user(client, "associate_tech", "tech")
+    mk_user(client, "associate_viewer", "viewer")
+    issued_accepted(client, case_id, [priced("清洗", 1000, unit_ids=[first]), priced("維修", 2000, unit_ids=[second])])
+    allocation = client.get(f"/api/cases/{case_id}").json()["allocation"]
+    body = {"scheduled_date": "2099-01-01", "tech_id": tech_id, "lines": [{"quote_line_id": allocation[0]["line_id"], "qty": 1},
+            {"quote_line_id": allocation[1]["line_id"], "qty": 1, "unit_ids": []}]}
+    creation = f"/api/cases/{case_id}/workorders"
+    response = client.post(creation, json=body, headers={"Idempotency-Key": "linked-units"})
+    assert response.status_code == 201, response.text
+    order_id = response.json()["id"]
+    assert client.post(creation, json=body, headers={"Idempotency-Key": "linked-units"}).json()["id"] == order_id
+    order = client.get(f"/api/workorders/{order_id}").json()
+    assert [line["unit_ids"] for line in order["lines"]] == [[first], []]
+    assert client.get(f"/api/units/{first}").json()["history"][0]["work_order_id"] == order_id
+    assert client.get(f"/api/units/{second}").json()["history"] == []
+    for status in ("in_progress", "done"):
+        assert client.post(f"/api/workorders/{order_id}/status", json={"status": status}).status_code == 200
+    outstanding = client.get(f"/api/cases/{case_id}").json()["money"]["outstanding"]
+    assert client.post(f"/api/cases/{case_id}/payments", json={"kind": "final", "amount": outstanding}).status_code == 201
+    assert client.post(f"/api/cases/{case_id}/close", json={}).status_code == 200
+
+    issued_accepted(client, foreign_case)
+    foreign_line = client.get(f"/api/cases/{foreign_case}").json()["allocation"][0]["line_id"]
+    foreign_order = client.post(f"/api/cases/{foreign_case}/workorders", json={"scheduled_date": "2099-01-01", "lines": [{"quote_line_id": foreign_line, "qty": 1}]}).json()["id"]
+    foreign_line_id = client.get(f"/api/workorders/{foreign_order}").json()["lines"][0]["id"]
+    history_orders = client.get(f"/api/workorders?address_id={address_id}&status=done").json()["items"]
+    assert [w["id"] for w in history_orders] == [order_id]
+    assert [w["id"] for w in client.get(f"/api/workorders?address_id={foreign_address}").json()["items"]] == [foreign_order]
+
+    second_line = order["lines"][1]["id"]
+    endpoint = f"/api/workorders/{order_id}/units"
+    update = {"lines": [{"work_order_line_id": second_line, "base_unit_ids": [], "unit_ids": [second]}]}
+    assert login_as(client, "associate_tech").put(endpoint, json=update).status_code == 403
+    assert login_as(client, "associate_viewer").put(endpoint, json=update).status_code == 403
+    assert client.put(endpoint, json={"lines": [{"work_order_line_id": second_line, "unit_ids": [foreign]}]}).status_code == 422
+    assert client.put(endpoint, json={"lines": [{"work_order_line_id": foreign_line_id, "unit_ids": [second]}]}).status_code == 422
+    assert client.put(endpoint, json=update).status_code == 200
+    assert client.put(endpoint, json=update).status_code == 200
+    assert client.put(endpoint, json={"lines": [{"work_order_line_id": second_line, "unit_ids": [first], "base_unit_ids": []}]}).status_code == 409
+    linked = client.get(f"/api/workorders/{order_id}").json()
+    assert linked["status"] == "done" and linked["lines"][1]["done"] == 1
+    assert [line["unit_ids"] for line in linked["lines"]] == [[first], [second]]
+    assert client.get(f"/api/cases/{case_id}").json()["status"] == "closed"
+    history = client.get(f"/api/units/{second}").json()["history"]
+    assert len(history) == 1 and history[0]["work_order_id"] == order_id and history[0]["status"] == "done"
+
+
 def test_roles_viewer_readonly_and_tech_blocked(client):
     mk_user(client, "viewer1", "viewer")
     mk_user(client, "tech1", "tech")
@@ -121,6 +230,77 @@ def test_photo_upload_reencode_and_authz(client, tmp_path):
     assert t1.delete(f"/api/attachment-links/{r.json()['link_id']}").status_code == 409
     view = client.get(f"/api/workorders/{w}/report-view").json()
     assert len(view["photos"]) == 1 and "money" not in view
+
+
+def test_link_existing_case_photos_to_workorder(client):
+    tech_id = mk_user(client, "photo_tech", "tech")
+    mk_user(client, "photo_viewer", "viewer")
+    _, _, case = setup_case(client)
+    _, _, other_case = setup_case(client)
+    issued_accepted(client, case)
+    line = client.get(f"/api/cases/{case}").json()["allocation"][0]["line_id"]
+    order = client.post(f"/api/cases/{case}/workorders", json={"scheduled_date": "2099-01-01", "tech_id": tech_id, "lines": [{"quote_line_id": line, "qty": 1}]}).json()["id"]
+
+    def upload(case_id):
+        response = client.post("/api/attachments", files={"file": ("a.png", png_bytes(), "image/png")},
+                               data={"target_type": "case", "target_id": str(case_id), "category": "施工前", "caption": "原說明"})
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    original, foreign = upload(case), upload(other_case)
+    endpoint = f"/api/workorders/{order}/case-photos"
+    assert login_as(client, "photo_tech").post(endpoint, json={"link_ids": [original["link_id"]]}).status_code == 403
+    assert login_as(client, "photo_viewer").post(endpoint, json={"link_ids": [original["link_id"]]}).status_code == 403
+    assert client.post(endpoint, json={"link_ids": [original["link_id"], foreign["link_id"]]}).status_code == 422
+    assert client.get(f"/api/workorders/{order}").json()["photos"] == []
+    assert client.post(endpoint, json={"link_ids": [original["link_id"], original["link_id"]]}).json() == {"linked": 1}
+    assert client.post(endpoint, json={"link_ids": [original["link_id"]]}).json() == {"linked": 0}
+    detail = client.get(f"/api/cases/{case}").json()
+    assert detail["work_orders"][0]["photo_count"] == 1
+    assert detail["photos"][0]["link_id"] == original["link_id"]
+    photo = client.get(f"/api/workorders/{order}").json()["photos"][0]
+    assert photo["attachment_id"] == original["attachment_id"]
+    assert photo["category"] == "施工前" and photo["caption"] == "原說明"
+    assert login_as(client, "photo_tech").get(f"/api/files/{photo['attachment_id']}").status_code == 200
+    assert client.put(f"/api/workorders/{order}/report", json={"photos": [{"attachment_id": photo["attachment_id"]}]}).status_code == 200
+    assert client.get(f"/api/workorders/{order}/report-view").json()["photos"][0]["attachment_id"] == photo["attachment_id"]
+    assert client.delete(f"/api/attachment-links/{original['link_id']}").status_code == 200
+    assert client.get(f"/api/workorders/{order}").json()["photos"][0]["attachment_id"] == photo["attachment_id"]
+
+
+def test_report_photo_order_and_rows_survive_reload_and_migration(client):
+    import app.config as cfg
+    from app.migrate import migrate
+
+    _, _, case = setup_case(client)
+    issued_accepted(client, case)
+    line = client.get(f"/api/cases/{case}").json()["allocation"][0]["line_id"]
+    order = client.post(f"/api/cases/{case}/workorders", json={"scheduled_date": "2099-01-01", "lines": [{"quote_line_id": line, "qty": 1}]}).json()["id"]
+    aids = []
+    for category in ("施工前", "施工中", "施工後"):
+        response = client.post("/api/attachments", files={"file": ("a.png", png_bytes(), "image/png")},
+                               data={"target_type": "work_order", "target_id": str(order), "category": category})
+        assert response.status_code == 201, response.text
+        aids.append(response.json()["attachment_id"])
+    endpoint = f"/api/workorders/{order}/report"
+    original = [{"attachment_id": aid, "caption": "原說明"} for aid in aids]
+    assert client.put(endpoint, json={"photos": original}).status_code == 200
+    with sqlite3.connect(cfg.DB_PATH) as conn:
+        conn.execute("ALTER TABLE completion_report_photos DROP COLUMN row_no")
+    migrate(cfg.DB_PATH)
+    report = client.get(f"/api/workorders/{order}").json()
+    assert [p["row_no"] for p in report["report"]["photos"]] == [None, None, None]
+    custom = [{**original[i], "row_no": row} for i, row in [(0, 0), (2, 0), (1, 1)]]
+    assert client.put(endpoint, json={"photos": custom, "base_rev": report["report_rev"]}).status_code == 200
+    updated = client.get(f"/api/workorders/{order}").json()
+    assert updated["report_rev"] != report["report_rev"]
+    assert [(p["attachment_id"], p["row_no"]) for p in updated["report"]["photos"]] == [(p["attachment_id"], p["row_no"]) for p in custom]
+    viewed = client.get(f"/api/workorders/{order}/report-view").json()["photos"]
+    assert [(p["category"], p["row_no"]) for p in viewed] == [("施工前", 0), ("施工後", 0), ("施工中", 1)]
+    assert client.put(endpoint, json={"photos": custom, "base_rev": report["report_rev"]}).status_code == 409
+    assert client.put(endpoint, json={"photos": [{**original[0], "row_no": 2}]}).status_code == 422
+    assert client.put(endpoint, json={"photos": original}).status_code == 200
+    assert all(p["row_no"] is None for p in client.get(f"/api/workorders/{order}/report-view").json()["photos"])
 
 
 def test_login_lockout_and_hash_upgrade(client):

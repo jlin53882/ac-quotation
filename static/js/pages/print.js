@@ -1,14 +1,19 @@
 // 列印 / 另存 PDF：報價單（取發出時的快照，不含成本與內部備註）與完工報告（只含被選取的照片）
 import { get } from '../api.js';
-import { h, money, num, day } from '../ui.js';
+import { h, money, num, day, sel } from '../ui.js';
 import { imgUrl } from '../photos.js';
 
 export default async function (root, ctx) {
   const isReport = ctx.hash.startsWith('print/report');
   const id = Number(ctx.params[0]);
-  root.append(h('div.topbar.noprint', h('h1', isReport ? '完工報告預覽' : '報價單預覽'), h('div.grow'), h('button.btn.pri', { onclick: () => window.print() }, '列印 / 另存 PDF'), h('button.btn', { onclick: () => history.back() }, '返回')));
+  const s = isReport ? null : await get(`/api/quote-versions/${id}/snapshot`);
+  const caseId = isReport ? null : s.case_id ?? (await get(`/api/quote-versions/${id}`)).case.id;
+  const returnHref = isReport ? '#/wo/' + id : '#/cases/' + caseId;
+  const printLayout = isReport ? h('label.row', '列印版面', sel('report_print_layout', [['compact', '緊湊列印（節省紙張）'], ['original', '依編輯排數列印']], 'compact', {
+    onchange: e => root.querySelector('.report-doc')?.classList.toggle('report-print-compact', e.target.value === 'compact')
+  })) : null;
+  root.append(h('div.topbar.noprint', h('h1', isReport ? '完工報告預覽' : '報價單預覽'), h('div.grow'), printLayout, h('button.btn.pri', { onclick: () => window.print() }, '列印 / 另存 PDF'), h('a.btn', { href: returnHref }, '返回')));
   if (isReport) return report(root, id);
-  const s = await get(`/api/quote-versions/${id}/snapshot`);
   const co = s.company || {};
   const mode = { exclusive: '未稅（另加營業稅）', inclusive: '含稅', exempt: '免稅' }[s.tax_mode];
   root.append(h('div.doc',
@@ -30,13 +35,38 @@ export default async function (root, ctx) {
 async function report(root, id) {
   const r = await get(`/api/workorders/${id}/report-view`);
   const co = r.company || {};
-  root.append(h('div.doc', h('h1', co.company_name || '完工報告'), h('h2', { style: 'text-align:center;margin:10px 0' }, '施 工 完 工 報 告'),
+  root.append(h('div.doc.report-doc.report-print-compact', co.company_name ? h('h1', co.company_name) : null, h('h2.report-title', { style: 'text-align:center;margin:10px 0' }, '施 工 完 工 報 告'),
     h('dl.kv', h('dt', '客戶'), h('dd', r.customer.name), h('dt', '地址'), h('dd', r.address), h('dt', '工單'), h('dd', r.wo_no + (r.title ? ' ・ ' + r.title : '')), h('dt', '完工日期'), h('dd', day(r.completed_at)), h('dt', '施工人員'), h('dd', r.tech_name || '—')),
     h('h3', { style: 'margin:14px 0 6px' }, '施工內容'),
     h('table.t', h('tbody', r.items.map(i => h('tr', h('td', i.done ? '✓' : '○'), h('td', i.name, i.units.length ? h('div.small.muted', i.units.map(u => (u.location || '') + ' ' + (u.brand || '') + (u.model || '')).join('、')) : null), h('td.num', i.qty + ' ' + i.unit))))),
     r.summary ? [h('h3', { style: 'margin:14px 0 6px' }, '完工說明'), h('p', { style: 'white-space:pre-wrap' }, r.summary)] : null,
     r.advice ? [h('h3', { style: 'margin:14px 0 6px' }, '後續建議'), h('p', { style: 'white-space:pre-wrap' }, r.advice)] : null,
-    r.photos.length ? [h('h3', { style: 'margin:14px 0 6px' }, '施工照片'), h('div.photos', { style: 'grid-template-columns:repeat(2,1fr)' }, r.photos.map(p => h('figure', h('img', { src: imgUrl(p.attachment_id, false), style: 'height:auto;max-height:260px;object-fit:contain' }), h('figcaption', h('b', p.category), p.caption ? ' ' + p.caption : ''))))] : null,
-    r.money ? h('p', h('b', '費用：'), `應收 ${money(r.money.receivable)}、已收 ${money(r.money.paid)}、未收 ${money(r.money.outstanding)}`) : null,
-    r.show_signature ? h('div.grid2', { style: 'margin-top:40px' }, h('div', '客戶簽收：＿＿＿＿＿＿＿＿＿＿'), h('div', '日期：＿＿＿＿＿＿＿＿＿＿')) : null));
+    r.photos.length ? reportPhotos(r.photos) : null,
+    r.money ? h('p.report-paid', h('b', '費用：已收'), h('strong', money(r.money.paid))) : null,
+    r.show_signature ? h('div.grid2.report-signature', { style: 'margin-top:40px' }, h('div', '客戶簽收：＿＿＿＿＿＿＿＿＿＿'), h('div', '日期：＿＿＿＿＿＿＿＿＿＿')) : null));
+}
+
+function reportPhotos(photos) {
+  if (photos.some(photo => photo.row_no != null)) {
+    const rows = new Map();
+    for (const photo of photos) {
+      if (!rows.has(photo.row_no)) rows.set(photo.row_no, []);
+      rows.get(photo.row_no).push(photo);
+    }
+    return h('section.report-photos', h('h3', '施工照片'), h('div.report-custom-rows', [...rows.values()].map(row =>
+      h('div.report-custom-row', { style: `--cols:${row.length}` }, row.map(photo =>
+        h('figure', h('img', { src: imgUrl(photo.attachment_id, false), alt: photo.caption || photo.category }),
+          h('figcaption', h('b', photo.category || '其他'), photo.caption ? h('div', photo.caption) : null)))))));
+  }
+  const groups = new Map();
+  for (const photo of photos) {
+    const category = photo.category || '其他';
+    if (!groups.has(category)) groups.set(category, []);
+    groups.get(category).push(photo);
+  }
+  const categories = [...new Set(['施工前', '施工中', '施工後', ...groups.keys()])].filter(category => groups.has(category));
+  return h('section.report-photos', h('h3', '施工照片'), h('div.report-photo-groups', categories.map(category =>
+    h('section.report-photo-group', h('h4', category), h('div.report-photo-grid', groups.get(category).map(photo =>
+      h('figure', h('img', { src: imgUrl(photo.attachment_id, false), alt: photo.caption || category }),
+        photo.caption ? h('figcaption', photo.caption) : null)))))));
 }

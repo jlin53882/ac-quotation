@@ -1,6 +1,7 @@
 import { get, patch, post, uuid } from '../api.js';
 import { chip, confirmBox, dialog, empty, fail, field, h, inp, sel, toast, val, woChip, dt, day, topbarMenu } from '../ui.js';
 import { photoGrid, uploadDialog } from '../photos.js';
+import { saveWorkOrderUnits } from '../workorder-units.js';
 
 const KIND = { one_to_one: '一對一', one_to_two: '一對二', multi: '多聯式' };
 const TYPE = { indoor: '室內機', outdoor: '室外機', standalone: '獨立機（窗型/移動式）' };
@@ -61,9 +62,14 @@ export default async function (root, ctx) {
   }
   async function unitDialog(uid) {
     const u = await get('/api/units/' + uid);
+    const historyView = history => history.length ? h('table.t', h('tbody', history.map(x => h('tr', h('td', h('a', { href: '#/cases/' + x.case_id, onclick: () => d.close() }, x.case_no), h('div.small', h('a', { href: '#/wo/' + x.work_order_id, onclick: () => d.close() }, x.wo_no))), h('td', x.title), h('td.muted.small', x.scheduled_date ? day(x.scheduled_date) : '未排程'), h('td', woChip(x.status)))))) : h('div.muted.small', '尚無紀錄');
+    const historyBox = h('div', historyView(u.history));
     const b = h('div', h('div.row', chip(TYPE[u.unit_type].split('（')[0], 'info'), chip(ST[u.status][0], ST[u.status][1]), u.replaced_by_unit_id ? h('span.muted.small', '已由機組 #' + u.replaced_by_unit_id + ' 汰換') : null),
+      u.system_unit_ids?.length ? h('div.banner.info', { style: 'margin-top:8px' }, '此機組與同系統機組共用品牌、冷媒、安裝日期、保固日期、備註及工單關聯；位置與機組規格各自保存。') : null,
       h('div.grid2', { style: 'margin-top:8px' }, FIELDS.map(([k, l]) => field(l, inp(k, u[k], { type: k.endsWith('_on') || k === 'warranty_until' ? 'date' : 'text' })))), field('備註', h('textarea', { name: 'notes' }, u.notes)),
-      h('h3', { style: 'margin:10px 0 6px' }, '施工 / 保養履歷'), u.history.length ? h('table.t', h('tbody', u.history.map(x => h('tr', h('td', h('a', { href: '#/cases/' + x.case_id, onclick: () => d.close() }, x.case_no)), h('td', x.title), h('td.muted.small', x.scheduled_date ? day(x.scheduled_date) : '未排程'), h('td', woChip(x.status)))))) : h('div.muted.small', '尚無紀錄'),
+      h('div.row', { style: 'margin:10px 0 6px' }, h('h3', '施工 / 保養履歷'), ctx.user.role !== 'viewer' ? h('button.btn.sm', { onclick: () => linkHistoricalWorkOrder(u, async () => {
+        const updated = await get('/api/units/' + uid); historyBox.replaceChildren(historyView(updated.history));
+      }) }, '＋ 補關聯工單') : null), historyBox,
       h('h3', { style: 'margin:10px 0 6px' }, '照片'), photoGrid(u.photos.map(p => ({ ...p })), { canEdit: false }),
       h('div.row.w', { style: 'margin-top:8px' }, h('button.btn.sm', { onclick: () => { d.close(); uploadDialog({ targetType: 'unit', targetId: uid, categories: cats, defaultCategory: '銘牌', onDone: reload }); } }, '＋ 上傳照片')));
     const d = dialog({ title: '機組資料', body: b, wide: true, actions: [
@@ -71,6 +77,31 @@ export default async function (root, ctx) {
       u.status !== 'retired' && !document.body.classList.contains('viewer') ? { label: '退役', kind: 'danger', async onclick() { const r = prompt('退役原因（例：拆除、報廢）') ; if (r === null) return false; await post(`/api/units/${uid}/retire`, { reason: r }); reload(); } } : null,
       { label: '關閉', onclick() { } }, document.body.classList.contains('viewer') ? null : { label: '儲存', kind: 'pri', async onclick() {
         await patch('/api/units/' + uid, Object.fromEntries([...FIELDS.map(([k]) => [k, val(b, k)]), ['notes', val(b, 'notes')]])); toast('已儲存', 'ok'); reload(); } }].filter(Boolean) });
+  }
+  async function linkHistoricalWorkOrder(unit, onDone) {
+    try {
+      const { items } = await get(`/api/workorders?address_id=${unit.address_id}&status=done`);
+      if (!ctx.alive()) return;
+      const eligible = items.filter(order => order.address.id === unit.address_id && order.status === 'done' && order.lines.some(line => !line.unit_ids.includes(unit.id)));
+      if (!eligible.length) { toast('此地址沒有尚可關聯的完工工單'); return; }
+      const orders = h('div'), warning = h('div.banner.bad', { hidden: true, role: 'alert' });
+      const select = sel('history_workorder', eligible.map(w => [String(w.id), `${w.wo_no} ・ ${w.case.title || w.case.case_no} ・ ${w.scheduled_date ? day(w.scheduled_date) : '未排程'}`]), String(eligible[0].id), { onchange: drawLines });
+      let choices = [];
+      function drawLines() {
+        const order = eligible.find(w => w.id === Number(select.value));
+        const available = order.lines.filter(line => !line.unit_ids.includes(unit.id));
+        choices = available.map(line => ({ line, check: h('input', { type: 'checkbox', checked: available.length === 1, style: 'width:auto' }) }));
+        orders.replaceChildren(...choices.map(({ line, check }) => h('label.row', { style: 'padding:8px 0' }, check, h('b', line.name), h('span.muted', `${line.qty} ${line.unit}`), line.done ? chip('已完成', 'ok') : chip('未標記完成', 'warn'))));
+      }
+      drawLines();
+      dialog({ title: '補關聯已完工工單', wide: true, body: h('div', h('p.muted', `機組：${TYPE[unit.unit_type]} ${[unit.location, unit.brand, unit.model].filter(Boolean).join(' ')}`), field('歷史工單', select), h('h3', '選擇實際施工項目'), orders, warning),
+        actions: [{ label: '取消', onclick() { } }, { label: '關聯機組', kind: 'pri', async onclick() {
+          const lines = choices.filter(({ check }) => check.checked).map(({ line }) => ({ work_order_line_id: line.id, base_unit_ids: line.unit_ids, unit_ids: [...line.unit_ids, unit.id] }));
+          if (!lines.length) { toast('請勾選施工項目', 'err'); return false; }
+          if (!await saveWorkOrderUnits(select.value, lines, warning)) return false;
+          toast('已補登施工 / 保養履歷', 'ok'); await onDone();
+        } }] });
+    } catch (e) { fail(e); }
   }
   function replaceDialog(u) {
     const b = h('div', h('div.banner.info', '舊機會標記為退役並保留歷史，新機沿用同一系統位置。'), h('div.grid2', FIELDS.map(([k, l]) => field(l, inp(k, k === 'location' ? u.location : '', { type: k.endsWith('_on') || k === 'warranty_until' ? 'date' : 'text' })))));

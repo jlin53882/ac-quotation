@@ -344,6 +344,7 @@ CREATE TABLE IF NOT EXISTS completion_report_photos (
     attachment_id INTEGER NOT NULL REFERENCES attachments(id),
     caption TEXT NOT NULL DEFAULT '',
     sort INTEGER NOT NULL DEFAULT 0,
+    row_no INTEGER CHECK (row_no IS NULL OR row_no >= 0),
     PRIMARY KEY (report_id, attachment_id)
 );
 
